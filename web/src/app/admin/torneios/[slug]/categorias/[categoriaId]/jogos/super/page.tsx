@@ -109,7 +109,7 @@ const getStatusBadge = (status: string, dataHorario?: string | null) => {
   const className = styles[status] || "bg-slate-50 text-slate-600 border-slate-100";
   return (
     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${className}`}>
-      {status}
+      {status === "CANCELADA" ? "ANULADA" : status}
     </span>
   );
 };
@@ -3044,6 +3044,42 @@ export default function AdminCategoriaJogosSuperPage() {
                   </div>
 
                   <div className="flex items-center justify-end gap-2">
+                    {fase === "GRUPOS" && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                        const anular = partida.status !== "CANCELADA";
+                        const msg = anular
+                          ? "Anular este jogo? Ninguém pontua, não há vencedor e ele não conta nas estatísticas nem no histórico de confrontos. Dá para reativar depois."
+                          : "Reativar este jogo? Ele volta a ficar agendado, sem placar.";
+                        if (!window.confirm(msg)) return;
+                        try {
+                          setSalvandoPartida(true);
+                          setErro(null);
+                          const res = await fetch(`/api/v1/torneios/${slug}/categorias/${categoriaId}/partidas/${partida.id}/anular`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ anular }),
+                          });
+                          const payload = (await res.json().catch(() => null)) as any;
+                          if (!res.ok) throw new Error(payload?.error || "Falha ao anular o jogo");
+                          await fetch(`/api/v1/torneios/${slug}/categorias/${categoriaId}/recalcular-classificacao`, { method: "POST" }).catch(() => null);
+                          const resClass = await fetch(`/api/v1/torneios/${slug}/categorias/${categoriaId}/classificacao`, { cache: "no-store" });
+                          if (resClass.ok) setClassificacao((await resClass.json()) as GrupoClassificacao[]);
+                          await carregarPartidas();
+                          setEditPartidaId(null);
+                        } catch (e: any) {
+                          setErro(e?.message || "Erro inesperado");
+                        } finally {
+                          setSalvandoPartida(false);
+                        }
+                      }}
+                        disabled={salvandoPartida}
+                        className="mr-auto inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        {partida.status === "CANCELADA" ? "Reativar jogo" : "Anular jogo"}
+                      </button>
+                    )}
                     <button type="button" onClick={() => setEditPartidaId(null)} className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
                       Cancelar
                     </button>
