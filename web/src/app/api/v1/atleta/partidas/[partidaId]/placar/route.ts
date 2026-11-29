@@ -56,6 +56,7 @@ export async function POST(
     .where(and(eq(equipeIntegrantes.usuarioId, auth.user.id), inArray(equipeIntegrantes.equipeId, [partida.equipeAId, partida.equipeBId])))
     .limit(1);
   if (!membro[0]) return NextResponse.json({ error: "Você não faz parte desta partida" }, { status: 403 });
+  if (partida.status === "CANCELADA") return NextResponse.json({ error: "Este jogo foi anulado pela organização" }, { status: 409 });
   if (partida.status === "FINALIZADA" || partida.status === "WO") {
     return NextResponse.json({ error: "Este jogo já tem resultado oficial" }, { status: 409 });
   }

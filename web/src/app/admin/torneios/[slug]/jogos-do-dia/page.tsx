@@ -73,7 +73,7 @@ const getStatusBadge = (status: string) => {
   if (status === "AGENDADA") return <Badge tone="warning">A jogar</Badge>;
   if (status === "FINALIZADA") return <Badge tone="success">Finalizado</Badge>;
   if (status === "WO") return <Badge tone="danger">W.O.</Badge>;
-  if (status === "CANCELADA") return <Badge tone="neutral">Cancelada</Badge>;
+  if (status === "CANCELADA") return <Badge tone="neutral">Anulada</Badge>;
   return <Badge tone="neutral">{status}</Badge>;
 };
 

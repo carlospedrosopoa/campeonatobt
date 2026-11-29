@@ -29,6 +29,7 @@ export async function PUT(
         torneioId: partidas.torneioId,
         categoriaId: partidas.categoriaId,
         fase: partidas.fase,
+        status: partidas.status,
         equipeAId: partidas.equipeAId,
         equipeBId: partidas.equipeBId,
       })
@@ -38,6 +39,9 @@ export async function PUT(
 
     const partida = partidaRows[0];
     if (!partida) return NextResponse.json({ error: "Partida nÃ£o encontrada" }, { status: 404 });
+    if (partida.status === "CANCELADA") {
+      return NextResponse.json({ error: "Este jogo está anulado. Reative o jogo antes de lançar o placar." }, { status: 400 });
+    }
 
     const body = await request.json().catch(() => null);
     const detalhesPlacar = Array.isArray(body?.detalhesPlacar) ? body.detalhesPlacar : [];
