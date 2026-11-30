@@ -73,6 +73,7 @@ type GrupoClassificacao = {
     equipeNome?: string;
     pontos: number;
     jogosJogados: number;
+    jogosAnulados?: number;
     jogosVencidos: number;
     jogosPerdidos: number;
     saldoGames: number;
@@ -1228,7 +1229,7 @@ export default function AdminCategoriaJogosPage() {
                     </div>
                     <div class="text-center">
                       <div class="text-[10px] font-bold text-slate-400">JOG</div>
-                      <div class="text-lg font-black text-slate-900">${e.jogosJogados}</div>
+                      <div class="text-lg font-black text-slate-900">${e.jogosJogados + (e.jogosAnulados ?? 0)}</div>
                     </div>
                     <div class="hidden sm:block text-center">
                       <div class="text-[10px] font-bold text-slate-400">V</div>
@@ -1921,7 +1922,7 @@ export default function AdminCategoriaJogosPage() {
                     </div>
                   </td>
                   <td className="py-1.5 text-right font-extrabold tabular-nums text-ink">{e.pontos}</td>
-                  <td className="py-1.5 text-right tabular-nums text-ink-2">{e.jogosJogados}</td>
+                  <td className="py-1.5 text-right tabular-nums text-ink-2">{e.jogosJogados + (e.jogosAnulados ?? 0)}</td>
                   <td className="py-1.5 text-right tabular-nums text-ink-2">{e.jogosVencidos}</td>
                   <td className={`py-1.5 text-right font-bold tabular-nums ${e.saldoGames >= 0 ? "text-[#17663f]" : "text-[#a11f14]"}`}>
                     {e.saldoGames > 0 ? `+${e.saldoGames}` : e.saldoGames}

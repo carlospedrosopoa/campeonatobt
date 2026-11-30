@@ -46,6 +46,7 @@ type GrupoClassificacao = {
     equipeNome?: string;
     pontos: number;
     jogosJogados: number;
+    jogosAnulados?: number;
     jogosVencidos: number;
     jogosPerdidos: number;
     saldoGames: number;
@@ -445,7 +446,7 @@ export default function AdminCategoriaJogosSuperPage() {
                     </div>
                     <div class="text-center">
                       <div class="text-[10px] font-bold text-slate-400">JOG</div>
-                      <div class="text-lg font-black text-slate-900">${e.jogosJogados}</div>
+                      <div class="text-lg font-black text-slate-900">${e.jogosJogados + (e.jogosAnulados ?? 0)}</div>
                     </div>
                     <div class="hidden sm:block text-center">
                       <div class="text-[10px] font-bold text-slate-400">V</div>
@@ -2041,7 +2042,7 @@ export default function AdminCategoriaJogosSuperPage() {
                       </thead>
                       <tbody>
                         {g.equipes.map((e, idx) => {
-                          const jogosJogados = e.jogosJogados ?? 0;
+                          const jogosJogados = (e.jogosJogados ?? 0) + (e.jogosAnulados ?? 0);
                           return (
                             <tr key={e.equipeId} className="border-b border-slate-50">
                               <td className="py-2 pr-3 font-bold text-slate-500 tabular-nums whitespace-nowrap text-center">{idx + 1}º</td>
@@ -2049,7 +2050,7 @@ export default function AdminCategoriaJogosSuperPage() {
                                 <NomeEquipeComSobrenome atletas={equipeAtletasMap.get(e.equipeId)} nomeEquipeFallback={e.equipeNome || e.equipeId.slice(0, 8)} />
                               </td>
                               <td className="py-2 pr-5 font-bold text-slate-900 tabular-nums whitespace-nowrap text-center">{e.pontos}</td>
-                              <td className="py-2 pr-5 text-slate-700 tabular-nums whitespace-nowrap text-center" title={`Jogos já jogados (com resultado lançado): ${jogosJogados} / ${jogosEsperadosPorEquipe}`}>
+                              <td className="py-2 pr-5 text-slate-700 tabular-nums whitespace-nowrap text-center" title={`Jogos já jogados (com resultado lançado${e.jogosAnulados ? `, incluindo ${e.jogosAnulados} anulado(s)` : ""}): ${jogosJogados} / ${jogosEsperadosPorEquipe}`}>
                                 <span>{jogosJogados}</span>
                                 <span className="text-slate-400 font-normal">/{jogosEsperadosPorEquipe}</span>
                               </td>
@@ -2165,7 +2166,11 @@ export default function AdminCategoriaJogosSuperPage() {
                           </div>
 
                           <div className="self-stretch flex items-center justify-center">
-                            {renderPlacarResumo(p.detalhesPlacar)}
+                            {p.status === "CANCELADA" ? (
+                              <div className="rounded-md border border-slate-200 bg-slate-100 px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">Anulado</div>
+                            ) : (
+                              renderPlacarResumo(p.detalhesPlacar)
+                            )}
                           </div>
 
                           <div className="min-w-0 text-left">
@@ -2178,7 +2183,9 @@ export default function AdminCategoriaJogosSuperPage() {
 
                       <div className="flex items-center justify-between border-t border-slate-100 pt-3 mt-auto">
                         <div className="text-xs">
-                          {p.dataHorario ? (
+                          {p.status === "CANCELADA" ? (
+                            <div className="flex items-center gap-1.5 text-slate-400 font-medium">Jogo anulado · não conta pontos</div>
+                          ) : p.dataHorario ? (
                             <div className="flex items-center gap-1.5 text-slate-600 font-medium">
                               <Calendar className="h-3.5 w-3.5 text-slate-400" />
                               {formatDataHora(p.dataHorario)}
@@ -2220,9 +2227,9 @@ export default function AdminCategoriaJogosSuperPage() {
                           <button
                             type="button"
                             onClick={() => startEditPartida(p)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition-colors"
+                            className={p.status === "CANCELADA" ? "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors" : "inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition-colors"}
                           >
-                            Lançar placar
+                            {p.status === "CANCELADA" ? "Jogo anulado" : "Lançar placar"}
                           </button>
                           <button
                             type="button"
@@ -2427,7 +2434,11 @@ export default function AdminCategoriaJogosSuperPage() {
                             </div>
 
                             <div className="self-stretch flex items-center justify-center">
-                              {renderPlacarResumo(p.detalhesPlacar)}
+                              {p.status === "CANCELADA" ? (
+                              <div className="rounded-md border border-slate-200 bg-slate-100 px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">Anulado</div>
+                            ) : (
+                              renderPlacarResumo(p.detalhesPlacar)
+                            )}
                             </div>
 
                             <div className="min-w-0 text-left">
@@ -2440,7 +2451,9 @@ export default function AdminCategoriaJogosSuperPage() {
 
                         <div className="flex items-center justify-between border-t border-slate-100 pt-3 mt-auto">
                           <div className="text-xs">
-                            {p.dataHorario ? (
+                            {p.status === "CANCELADA" ? (
+                              <div className="flex items-center gap-1.5 text-slate-400 font-medium">Jogo anulado · não conta pontos</div>
+                            ) : p.dataHorario ? (
                               <div className="flex items-center gap-1.5 text-slate-600 font-medium">
                                 <Calendar className="h-3.5 w-3.5 text-slate-400" />
                                 {formatDataHora(p.dataHorario)}
@@ -2475,9 +2488,9 @@ export default function AdminCategoriaJogosSuperPage() {
                             <button
                               type="button"
                               onClick={() => startEditPartida(p)}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition-colors"
+                              className={p.status === "CANCELADA" ? "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors" : "inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition-colors"}
                             >
-                              Lançar placar
+                              {p.status === "CANCELADA" ? "Jogo anulado" : "Lançar placar"}
                             </button>
 
                             <button
@@ -2528,7 +2541,11 @@ export default function AdminCategoriaJogosSuperPage() {
                       </div>
 
                       <div className="self-stretch flex items-center justify-center">
-                        {renderPlacarResumo(p.detalhesPlacar)}
+                        {p.status === "CANCELADA" ? (
+                              <div className="rounded-md border border-slate-200 bg-slate-100 px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">Anulado</div>
+                            ) : (
+                              renderPlacarResumo(p.detalhesPlacar)
+                            )}
                       </div>
 
                       <div className="min-w-0 text-left">
@@ -2541,7 +2558,9 @@ export default function AdminCategoriaJogosSuperPage() {
 
                   <div className="flex items-center justify-between border-t border-slate-100 pt-3 mt-auto">
                     <div className="text-xs">
-                      {p.dataHorario ? (
+                      {p.status === "CANCELADA" ? (
+                            <div className="flex items-center gap-1.5 text-slate-400 font-medium">Jogo anulado · não conta pontos</div>
+                          ) : p.dataHorario ? (
                             <div className="flex items-center gap-1.5 text-slate-600 font-medium">
                               <Calendar className="h-3.5 w-3.5 text-slate-400" />
                               {formatDataHora(p.dataHorario)}
@@ -2576,9 +2595,9 @@ export default function AdminCategoriaJogosSuperPage() {
                       <button
                         type="button"
                         onClick={() => startEditPartida(p)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition-colors"
+                        className={p.status === "CANCELADA" ? "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors" : "inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition-colors"}
                       >
-                        Lançar placar
+                        {p.status === "CANCELADA" ? "Jogo anulado" : "Lançar placar"}
                       </button>
                       
                       <button

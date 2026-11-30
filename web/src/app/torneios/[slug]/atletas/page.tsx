@@ -54,6 +54,7 @@ type ClassificacaoGrupo = {
     equipeNome: string;
     pontos: number;
     jogosJogados: number;
+    jogosAnulados?: number;
     jogosVencidos: number;
     jogosPerdidos: number;
     setsPro?: number;
@@ -511,7 +512,7 @@ export default function TorneioAtletasDashboardPage() {
                                             {mostrarColunasPorPontos ? (
                                               <td className={`px-2 py-3 text-center font-bold ${isMine ? "text-amber-950" : "text-slate-900"}`}>{e.pontos}</td>
                                             ) : null}
-                                            <td className="px-2 py-3 text-center text-slate-600">{e.jogosJogados}</td>
+                                            <td className="px-2 py-3 text-center text-slate-600">{e.jogosJogados + (e.jogosAnulados ?? 0)}</td>
                                             <td className="px-2 py-3 text-center text-slate-600">{e.jogosVencidos}</td>
                                             <td className="px-2 py-3 text-center text-slate-600">{e.setsPro ?? 0}</td>
                                             <td className="px-2 py-3 text-center text-slate-600">{e.gamesPro ?? 0}</td>
