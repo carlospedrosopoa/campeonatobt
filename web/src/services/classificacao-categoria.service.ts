@@ -351,6 +351,15 @@ export class ClassificacaoCategoriaService {
       .where(and(inArray(partidas.grupoId, grupoIds), eq(partidas.fase, "GRUPOS")))) as unknown as MatchRow[];
 
     const gamesPorEquipe = new Map<string, { pro: number; contra: number; setsPro: number }>();
+    // jogo anulado conta como jogo da tabela (coluna J), mas sem pontos nem estatistica
+    const anuladosPorEquipe = new Map<string, number>();
+    for (const m of jogos) {
+      if (!m.grupoId || m.status !== "CANCELADA") continue;
+      for (const id of [m.equipeAId, m.equipeBId]) {
+        const k = `${m.grupoId}:${id}`;
+        anuladosPorEquipe.set(k, (anuladosPorEquipe.get(k) ?? 0) + 1);
+      }
+    }
     for (const m of jogos) {
       if (!m.grupoId) continue;
       if (m.status !== "FINALIZADA" && m.status !== "WO") continue;
@@ -395,6 +404,7 @@ export class ClassificacaoCategoriaService {
         equipeNome: nomesEquipes.get(e.equipeId) ?? e.equipeId,
         pontos: e.pontos ?? 0,
         jogosJogados: e.jogosJogados ?? 0,
+        jogosAnulados: anuladosPorEquipe.get(`${e.grupoId}:${e.equipeId}`) ?? 0,
         jogosVencidos: e.jogosVencidos ?? 0,
         jogosPerdidos: e.jogosPerdidos ?? 0,
         saldoGames: e.saldoGames ?? 0,
