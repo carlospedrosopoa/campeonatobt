@@ -12,7 +12,7 @@ import {
 } from "@/db/schema";
 import { calcularResultadoPartida, DEFAULT_REGRAS_PARTIDA_BT, type SetScore } from "@/lib/regras-partida";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
-import { playBuscarAtletas } from "@/services/playnaquadra-client";
+import { playBuscarAtletas, playIntegracaoBuscarAtleta } from "@/services/playnaquadra-client";
 import { panelinhaRankingService } from "@/services/panelinha-ranking.service";
 
 export type CriarPanelinhaDTO = {
@@ -164,6 +164,15 @@ function extractPlayCandidate(item: unknown) {
   if (!playnaquadraAtletaId || (!nome && !email)) return null;
 
   return { playnaquadraAtletaId, nome: nome || email, email, telefone, fotoUrl };
+}
+
+/** "51999991234" → "(51) •••••-1234" */
+function mascararTelefone(telefone: string | null): string | null {
+  const d = String(telefone || "").replace(/\D/g, "");
+  if (d.length < 8) return null;
+  const local = d.length > 11 ? d.slice(-11) : d;
+  const ddd = local.length >= 10 ? local.slice(0, 2) : "";
+  return `${ddd ? `(${ddd}) ` : ""}•••••-${local.slice(-4)}`;
 }
 
 function uniqIds(ids: string[]) {
@@ -552,9 +561,10 @@ export class PanelinhasService {
         id: playId,
         usuarioId: null,
         playnaquadraAtletaId: playId,
-        nome: c.nome || c.email || "Atleta",
-        email: c.email || "",
-        telefone: c.telefone,
+        nome: c.nome || "Atleta",
+        // O e-mail e o telefone dos outros atletas não vão para o app; o convite busca os dados no servidor.
+        email: "",
+        telefone: mascararTelefone(c.telefone),
         fotoUrl: c.fotoUrl,
         convitePendente: false,
         origem: "PLAY",
@@ -623,15 +633,21 @@ export class PanelinhasService {
       ? await this.buscarAtletaAtivoPorPlaynaquadraId(convidadoPlaynaquadraAtletaId)
       : null;
 
-    if (!convidado && convidadoPlaynaquadraAtletaId && convidadoEmail) {
-      const localId = await this.upsertAtletaFromPlayCandidate({
-        playnaquadraAtletaId: convidadoPlaynaquadraAtletaId,
-        nome: convidadoNome || convidadoEmail,
-        email: convidadoEmail,
-        telefone: convidadoTelefone,
-        fotoUrl: convidadoFotoUrl,
-      });
-      convidado = localId ? await this.buscarAtletaAtivo(localId) : null;
+    if (!convidado && convidadoPlaynaquadraAtletaId) {
+      // Os dados do convidado vêm do Play na Quadra, servidor com servidor: a busca do app não envia
+      // mais o e-mail dos atletas. O e-mail do app só vale se a integração não estiver configurada.
+      const doPlay = await playIntegracaoBuscarAtleta(convidadoPlaynaquadraAtletaId);
+      const email = doPlay ? normalizeEmail(doPlay.email) : convidadoEmail;
+      if (email) {
+        const localId = await this.upsertAtletaFromPlayCandidate({
+          playnaquadraAtletaId: convidadoPlaynaquadraAtletaId,
+          nome: (doPlay?.nome || convidadoNome || email).trim(),
+          email,
+          telefone: doPlay ? doPlay.telefone : convidadoTelefone,
+          fotoUrl: doPlay ? doPlay.fotoUrl : convidadoFotoUrl,
+        });
+        convidado = localId ? await this.buscarAtletaAtivo(localId) : null;
+      }
     }
 
     if (!convidado && convidadoId) convidado = await this.buscarAtletaAtivo(convidadoId);

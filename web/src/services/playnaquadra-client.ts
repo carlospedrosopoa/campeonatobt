@@ -134,3 +134,41 @@ export async function playAtualizarGeneroAtleta(params: {
   throw new Error("Não foi possível atualizar o gênero do atleta no Play na Quadra");
 }
 
+
+/**
+ * Dados de contato de um atleta do Play na Quadra, servidor com servidor (x-integration-token).
+ * Usado no convite da Panelinha: o e-mail vem daqui, e não do app de quem convida.
+ * Devolve null se a integração não estiver configurada ou o atleta não existir.
+ */
+export async function playIntegracaoBuscarAtleta(atletaId: string): Promise<{
+  id: string;
+  nome: string;
+  email: string | null;
+  telefone: string | null;
+  fotoUrl: string | null;
+} | null> {
+  let base = (process.env.CARLAOBTONLINE_API_URL || process.env.NEXT_PUBLIC_CARLAOBTONLINE_API_URL || process.env.PLAYNAQUADRA_API_URL || "").trim();
+  if (base.endsWith("/")) base = base.slice(0, -1);
+  if (base.endsWith("/api")) base = base.slice(0, -4);
+  const secret = (process.env.CAMPEONATOBT_INTEGRATION_TOKEN || process.env.INTEGRATION_CARLAOBTONLINE_TOKEN || "").trim();
+  if (!base || !secret || !atletaId) return null;
+  try {
+    const res = await fetch(`${base}/api/integracao/campeonatobt/atleta/${encodeURIComponent(atletaId)}`, {
+      method: "GET",
+      headers: { "x-integration-token": secret },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as any;
+    if (!data?.id) return null;
+    return {
+      id: String(data.id),
+      nome: String(data.nome || ""),
+      email: data.email ? String(data.email) : null,
+      telefone: data.telefone ? String(data.telefone) : null,
+      fotoUrl: data.fotoUrl ? String(data.fotoUrl) : null,
+    };
+  } catch {
+    return null;
+  }
+}
