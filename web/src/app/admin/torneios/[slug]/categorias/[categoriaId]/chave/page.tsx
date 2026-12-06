@@ -39,6 +39,7 @@ type GrupoClassificacao = {
 
 type CategoriaConfig = {
   formato?: "GRUPOS" | "MATA_MATA" | "LIGA";
+  classificacao?: { porGrupo?: number; melhoresTerceiros?: number };
   mataMata?: {
     estrutura?: "PADRAO" | "SUPER_CAMPEONATO_6" | "GRUPOS_6_MELHORES_PRIMEIROS_BYE" | "GRUPOS_8_CRUZAMENTO_PADRAO" | "GRUPOS_10_CRUZAMENTO_PADRAO";
   };
@@ -272,7 +273,13 @@ export default function AdminCategoriaChavePage() {
         const [isSuper, classRows, configCategoria] = await Promise.all([carregarTorneioSuper(), carregarClassificacao(), carregarConfig()]);
         if (!ativo) return;
         setSuperCampeonato(isSuper);
-        setMataMataEstrutura(configCategoria?.mataMata?.estrutura ?? "PADRAO");
+        // 3 grupos x 2 classificados: os 2 melhores 1os passam direto para a semi (mesma regra do servidor)
+        const ehGrupos6Bye =
+          !isSuper &&
+          classRows.length === 3 &&
+          (configCategoria?.classificacao?.porGrupo ?? 2) === 2 &&
+          (configCategoria?.classificacao?.melhoresTerceiros ?? 0) === 0;
+        setMataMataEstrutura(ehGrupos6Bye ? "GRUPOS_6_MELHORES_PRIMEIROS_BYE" : configCategoria?.mataMata?.estrutura ?? "PADRAO");
         setSoMataMata(configCategoria?.formato === "MATA_MATA");
         if (configCategoria?.formato === "MATA_MATA") void carregarEquipesAprovadas();
         setClassificacao(classRows);

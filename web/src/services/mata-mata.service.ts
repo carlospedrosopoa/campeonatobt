@@ -4,6 +4,7 @@ import { and, eq, inArray, not, or } from "drizzle-orm";
 import { montarConfrontosProximaFase, sortearChaveDireta } from "@/services/mata-mata-direto";
 import { categoriaConfigService } from "@/services/categoria-config.service";
 import { classificacaoCategoriaService } from "@/services/classificacao-categoria.service";
+import { escolherSemRepeticao, quartasGrupos6Bye, quartasSeis } from "@/lib/cruzamento-sem-repeticao";
 import { deveInvalidarCardPartida, excluirCardPartidaDoGcs } from "@/services/partida-card-cache.service";
 
 type Fase = "OITAVAS" | "QUARTAS" | "SEMI" | "FINAL" | "TERCEIRO_LUGAR";
@@ -59,6 +60,17 @@ class ManualTieBreakRequiredError extends Error {
     super("Existe empate tecnico entre campanhas de grupos. Defina a ordem manual para gerar o mata-mata.");
     this.tieGroups = tieGroups;
   }
+}
+
+/** 3 grupos x 2 classificados (sem melhores terceiros): os 2 melhores 1os passam direto para a semi. */
+function ehEstruturaGrupos6Bye(
+  config: { mataMata?: { estrutura?: string }; classificacao?: { porGrupo?: number; melhoresTerceiros?: number } },
+  qtdGrupos: number,
+  total: number,
+) {
+  if (total !== 6) return false;
+  if (config.mataMata?.estrutura === "GRUPOS_6_MELHORES_PRIMEIROS_BYE") return true;
+  return qtdGrupos === 3 && (config.classificacao?.porGrupo ?? 2) === 2 && (config.classificacao?.melhoresTerceiros ?? 0) === 0;
 }
 
 function isPowerOfTwo(n: number) {
@@ -783,11 +795,17 @@ export class MataMataService {
       throw new Error("Esta estrutura exige 3 grupos com 2 classificados por grupo, para gerar 3 primeiros e 3 segundos colocados.");
     }
 
+    const grupoDe = new Map<string, string>();
+    for (const item of [...primeiros, ...segundos]) grupoDe.set(item.equipeId, item.grupoId);
+    const mesmoGrupo = (a: string, b: string) => !!grupoDe.get(a) && grupoDe.get(a) === grupoDe.get(b);
+
     const byeSemifinal = [primeiros[0].equipeId, primeiros[1].equipeId];
-    const quartas = [
-      { a: primeiros[2].equipeId, b: segundos[0].equipeId },
-      { a: segundos[1].equipeId, b: segundos[2].equipeId },
-    ];
+    // 3o melhor 1o x pior 2o; melhor 2o x 2o melhor 2o (trocando se repetir jogo do grupo)
+    const quartas = quartasGrupos6Bye(
+      primeiros[2].equipeId,
+      [segundos[0].equipeId, segundos[1].equipeId, segundos[2].equipeId],
+      mesmoGrupo,
+    );
     const ordemSeeds = [
       primeiros[0].equipeId,
       primeiros[1].equipeId,
@@ -797,7 +815,7 @@ export class MataMataService {
       segundos[2].equipeId,
     ];
 
-    return { byeSemifinal, quartas, ordemSeeds };
+    return { byeSemifinal, quartas, ordemSeeds, mesmoGrupo };
   }
 
   private async calcularPairingsProximaFase(params: { torneioId: string; categoriaId: string; faseAtual: Fase }) {
@@ -830,7 +848,10 @@ export class MataMataService {
     }
 
     const pairings: { a: string; b: string }[] = [];
-    const { seeds, qualificados, superCampeonato, config } = await this.calcularSeeds({ categoriaId: params.categoriaId });
+    const { seeds, qualificados, superCampeonato, config, grupos, orderedByRank } = await this.calcularSeeds({ categoriaId: params.categoriaId });
+    const grupoDaEquipe = new Map<string, string>();
+    for (const q of qualificados) grupoDaEquipe.set(q.equipeId, q.grupoId);
+    const jaSeEnfrentaram = (a: string, b: string) => !!grupoDaEquipe.get(a) && grupoDaEquipe.get(a) === grupoDaEquipe.get(b);
     const estrutura = config.mataMata?.estrutura ?? "SUPER_CAMPEONATO_6";
 
     if (superCampeonato) {
@@ -924,8 +945,13 @@ export class MataMataService {
         }
       }
     } else if (params.faseAtual === "QUARTAS" && winners.length === 2) {
-      if (estrutura === "GRUPOS_6_MELHORES_PRIMEIROS_BYE" && seeds.length === 6) {
-        const estruturaByes = this.montarEstruturaGrupos6MelhoresPrimeirosBye({ qualificados, superCampeonato });
+      if (ehEstruturaGrupos6Bye(config, grupos.length, seeds.length)) {
+        const estruturaByes = this.montarEstruturaGrupos6MelhoresPrimeirosBye({
+          qualificados,
+          superCampeonato,
+          primeirosOrdenados: orderedByRank?.get(1) ?? [],
+          segundosOrdenados: orderedByRank?.get(2) ?? [],
+        });
         const rank = new Map<string, number>();
         for (let i = 0; i < estruturaByes.ordemSeeds.length; i++) {
           rank.set(estruturaByes.ordemSeeds[i], i + 1);
@@ -944,10 +970,20 @@ export class MataMataService {
           .sort((a, b) => a.melhorSeed - b.melhorSeed || a.id.localeCompare(b.id));
         if (quartasValidas.length !== 2) return { faseProxima, pairings: [] as { a: string; b: string }[] };
 
-        const jogoComPiorPrimeiro = quartasValidas[0];
-        const jogoEntreSegundos = quartasValidas[1];
-        pairings.push({ a: estruturaByes.byeSemifinal[0], b: jogoEntreSegundos.vencedorId! });
-        pairings.push({ a: estruturaByes.byeSemifinal[1], b: jogoComPiorPrimeiro.vencedorId! });
+        // re-seed: melhor 1o x pior vencedor das quartas; 2o melhor 1o x melhor vencedor (trocando se repetir jogo do grupo)
+        const [melhorVencedor, piorVencedor] = quartasValidas
+          .map((m) => m.vencedorId!)
+          .sort((x, y) => (rank.get(x) ?? 999) - (rank.get(y) ?? 999));
+        const [bye1, bye2] = estruturaByes.byeSemifinal;
+        pairings.push(
+          ...escolherSemRepeticao(
+            [
+              [{ a: bye1, b: piorVencedor }, { a: bye2, b: melhorVencedor }],
+              [{ a: bye1, b: melhorVencedor }, { a: bye2, b: piorVencedor }],
+            ],
+            estruturaByes.mesmoGrupo,
+          ),
+        );
       } else if (seeds.length === 6) {
         const s1 = seeds[0];
         const s2 = seeds[1];
@@ -971,8 +1007,15 @@ export class MataMataService {
 
         const ladoMaisForte = quartasValidas[0];
         const outroLado = quartasValidas[1];
-        pairings.push({ a: s1, b: outroLado.vencedorId! });
-        pairings.push({ a: s2, b: ladoMaisForte.vencedorId! });
+        pairings.push(
+          ...escolherSemRepeticao(
+            [
+              [{ a: s1, b: outroLado.vencedorId! }, { a: s2, b: ladoMaisForte.vencedorId! }],
+              [{ a: s1, b: ladoMaisForte.vencedorId! }, { a: s2, b: outroLado.vencedorId! }],
+            ],
+            jaSeEnfrentaram,
+          ),
+        );
       } else {
         if (winners.length % 2 !== 0) throw new Error("Não foi possível gerar a próxima fase: quantidade de vencedores inválida.");
         pairings.push({ a: winners[0], b: winners[1] });
@@ -1568,7 +1611,7 @@ export class MataMataService {
         }
       }
     } else if (total === 6) {
-      if (config.mataMata?.estrutura === "GRUPOS_6_MELHORES_PRIMEIROS_BYE") {
+      if (ehEstruturaGrupos6Bye(config, grupos.length, total)) {
         const estruturaByes = this.montarEstruturaGrupos6MelhoresPrimeirosBye({
           qualificados,
           superCampeonato,
@@ -1584,8 +1627,8 @@ export class MataMataService {
         if (!seedIds[0] || !seedIds[1] || !s3 || !s4 || !s5 || !s6) {
           throw new Error("Não foi possível montar a chave para 6 classificados.");
         }
-        pairings.push({ a: s3, b: s6 });
-        pairings.push({ a: s4, b: s5 });
+        const grupoDe = new Map(qualificados.map((q) => [q.equipeId, q.grupoId] as const));
+        pairings.push(...quartasSeis(s3, s4, s5, s6, (a, b) => !!grupoDe.get(a) && grupoDe.get(a) === grupoDe.get(b)));
       }
     } else if (config.mataMata?.estrutura === "GRUPOS_8_CRUZAMENTO_PADRAO" && total === 8) {
       // com outra quantidade de classificados (ex.: 2 grupos, 4 classificados) a estrutura nao se aplica e segue a regra geral
