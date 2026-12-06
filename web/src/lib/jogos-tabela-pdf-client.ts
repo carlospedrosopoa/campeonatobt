@@ -1,3 +1,5 @@
+import { quartasGrupos6Bye, quartasSeis } from "@/lib/cruzamento-sem-repeticao";
+
 type PartidaTabelaPdf = {
   id: string;
   grupoNome: string | null;
@@ -245,6 +247,14 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
     `;
   }
 
+  // os nomes so entram nos cruzamentos quando a fase de grupos terminou; antes disso, so as posicoes
+  const partidasGrupos = (params.partidas ?? []).filter((p) => p.grupoNome);
+  const gruposConcluidos =
+    partidasGrupos.length > 0 && partidasGrupos.every((p) => ["FINALIZADA", "WO", "CANCELADA"].includes(p.status));
+  const nomeSeDefinido = (equipe: EquipeClassificadaPdf | null, rotulo: string) =>
+    formatarEquipeComNome(gruposConcluidos ? equipe : null, rotulo);
+  const mesmoGrupo = (a: EquipeClassificadaPdf, b: EquipeClassificadaPdf) => a.grupoNome === b.grupoNome;
+
   const porGrupo = config.classificacao?.porGrupo ?? 2;
   const melhoresTerceiros = config.classificacao?.melhoresTerceiros ?? 0;
   const totalClassificadosCalc = grupos.length * porGrupo + melhoresTerceiros;
@@ -277,7 +287,7 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
       rounds.push({
         titulo: "Final",
         jogos: [
-          `F: ${formatarEquipeComNome(eq1, "1o colocado geral")} x ${formatarEquipeComNome(eq2, "2o colocado geral")}`,
+          `F: ${nomeSeDefinido(eq1, "1o colocado geral")} x ${nomeSeDefinido(eq2, "2o colocado geral")}`,
         ],
       });
     } else if (totalClassificados === 4) {
@@ -288,8 +298,8 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
       rounds.push({
         titulo: "Semifinais",
         jogos: [
-          `SF1: ${formatarEquipeComNome(eq1, "1o colocado geral")} x ${formatarEquipeComNome(eq4, "4o colocado geral")}`,
-          `SF2: ${formatarEquipeComNome(eq2, "2o colocado geral")} x ${formatarEquipeComNome(eq3, "3o colocado geral")}`,
+          `SF1: ${nomeSeDefinido(eq1, "1o colocado geral")} x ${nomeSeDefinido(eq4, "4o colocado geral")}`,
+          `SF2: ${nomeSeDefinido(eq2, "2o colocado geral")} x ${nomeSeDefinido(eq3, "3o colocado geral")}`,
         ],
       });
       rounds.push({
@@ -309,15 +319,15 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
       rounds.push({
         titulo: "Quartas de final",
         jogos: [
-          `J1: ${formatarEquipeComNome(eq3, "3o colocado geral")} x ${formatarEquipeComNome(eq6, "6o colocado geral")}`,
-          `J2: ${formatarEquipeComNome(eq4, "4o colocado geral")} x ${formatarEquipeComNome(eq5, "5o colocado geral")}`,
+          `J1: ${nomeSeDefinido(eq3, "3o colocado geral")} x ${nomeSeDefinido(eq6, "6o colocado geral")}`,
+          `J2: ${nomeSeDefinido(eq4, "4o colocado geral")} x ${nomeSeDefinido(eq5, "5o colocado geral")}`,
         ],
       });
       rounds.push({
         titulo: "Semifinais",
         jogos: [
-          `SF1: ${formatarEquipeComNome(s1, "1o colocado geral")} x pior vencedor das quartas`,
-          `SF2: ${formatarEquipeComNome(s2, "2o colocado geral")} x melhor vencedor das quartas`,
+          `SF1: ${nomeSeDefinido(s1, "1o colocado geral")} x pior vencedor das quartas`,
+          `SF2: ${nomeSeDefinido(s2, "2o colocado geral")} x melhor vencedor das quartas`,
         ],
       });
       rounds.push({
@@ -333,7 +343,7 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
         const eqA = equipeNaPosicaoGeral(i);
         const eqB = equipeNaPosicaoGeral(totalClassificados + 1 - i);
         jogosPrimeiraFase.push(
-          `J${i}: ${formatarEquipeComNome(eqA, formatarPosicaoClassificacao(i))} x ${formatarEquipeComNome(eqB, formatarPosicaoClassificacao(totalClassificados + 1 - i))}`
+          `J${i}: ${nomeSeDefinido(eqA, formatarPosicaoClassificacao(i))} x ${nomeSeDefinido(eqB, formatarPosicaoClassificacao(totalClassificados + 1 - i))}`
         );
       }
       rounds.push({ titulo: primeiraFase, jogos: jogosPrimeiraFase });
@@ -425,21 +435,40 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
     const segundoA = segundosPorGrupo[0] ?? null;
     const segundoB = segundosPorGrupo[1] ?? null;
 
-    if (bye1) classificadosDiretos.push({ label: `Melhor 1o colocado (${bye1.grupoNome}) - bye p/ Semifinal`, equipe: bye1 });
-    if (bye2) classificadosDiretos.push({ label: `2o melhor 1o colocado (${bye2.grupoNome}) - bye p/ Semifinal`, equipe: bye2 });
+    const grupoDoBye = (e: EquipeClassificadaPdf) => (gruposConcluidos ? ` (${e.grupoNome})` : "");
+    if (bye1) classificadosDiretos.push({ label: `Melhor 1o colocado${grupoDoBye(bye1)} - bye p/ Semifinal`, equipe: bye1 });
+    if (bye2) classificadosDiretos.push({ label: `2o melhor 1o colocado${grupoDoBye(bye2)} - bye p/ Semifinal`, equipe: bye2 });
+
+    let quartasBye: { a: EquipeClassificadaPdf | null; b: EquipeClassificadaPdf | null }[] = [
+      { a: terceiroPrimeiro, b: piorSegundo },
+      { a: segundoA, b: segundoB },
+    ];
+    if (gruposConcluidos && terceiroPrimeiro && segundoA && segundoB && piorSegundo) {
+      quartasBye = quartasGrupos6Bye(terceiroPrimeiro, [segundoA, segundoB, piorSegundo], mesmoGrupo);
+    }
+    const rotuloBye = (e: EquipeClassificadaPdf | null, padrao: string) =>
+      e && e === terceiroPrimeiro
+        ? "3o melhor 1o colocado"
+        : e && e === segundoA
+          ? "melhor 2o colocado"
+          : e && e === segundoB
+            ? "2o melhor 2o colocado"
+            : e && e === piorSegundo
+              ? "pior 2o colocado"
+              : padrao;
 
     rounds.push({
       titulo: "Quartas de final",
       jogos: [
-        `J1: ${formatarEquipeComNome(terceiroPrimeiro, "3o melhor 1o colocado")} x ${formatarEquipeComNome(piorSegundo, "pior 2o colocado")}`,
-        `J2: ${formatarEquipeComNome(segundoA, "melhor 2o colocado")} x ${formatarEquipeComNome(segundoB, "2o melhor 2o colocado")}`,
+        `J1: ${nomeSeDefinido(quartasBye[0].a, rotuloBye(quartasBye[0].a, "3o melhor 1o colocado"))} x ${nomeSeDefinido(quartasBye[0].b, rotuloBye(quartasBye[0].b, "pior 2o colocado"))}`,
+        `J2: ${nomeSeDefinido(quartasBye[1].a, rotuloBye(quartasBye[1].a, "melhor 2o colocado"))} x ${nomeSeDefinido(quartasBye[1].b, rotuloBye(quartasBye[1].b, "2o melhor 2o colocado"))}`,
       ],
     });
     rounds.push({
       titulo: "Semifinais",
       jogos: [
-        `SF1: ${formatarEquipeComNome(bye1, "1o melhor 1o colocado")} x pior vencedor das quartas`,
-        `SF2: ${formatarEquipeComNome(bye2, "2o melhor 1o colocado")} x melhor vencedor das quartas`,
+        `SF1: ${nomeSeDefinido(bye1, "1o melhor 1o colocado")} x pior vencedor das quartas`,
+        `SF2: ${nomeSeDefinido(bye2, "2o melhor 1o colocado")} x melhor vencedor das quartas`,
       ],
     });
     rounds.push({
@@ -454,7 +483,7 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
     const eq2 = equipeNaPosicaoGeral(2);
     rounds.push({
       titulo: "Final",
-      jogos: [`F: ${formatarEquipeComNome(eq1, "1o colocado geral")} x ${formatarEquipeComNome(eq2, "2o colocado geral")}`],
+      jogos: [`F: ${nomeSeDefinido(eq1, "1o colocado geral")} x ${nomeSeDefinido(eq2, "2o colocado geral")}`],
     });
   } else if (totalClassificados === 6) {
     const eq1 = equipeNaPosicaoGeral(1);
@@ -465,18 +494,26 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
     const eq6 = equipeNaPosicaoGeral(6);
     if (eq1) classificadosDiretos.push({ label: "1o melhor classificado - bye p/ Semifinal", equipe: eq1 });
     if (eq2) classificadosDiretos.push({ label: "2o melhor classificado - bye p/ Semifinal", equipe: eq2 });
+    const posicoes = [eq3, eq4, eq5, eq6];
+    let quartas6: { a: EquipeClassificadaPdf | null; b: EquipeClassificadaPdf | null }[] = [
+      { a: eq3, b: eq6 },
+      { a: eq4, b: eq5 },
+    ];
+    if (gruposConcluidos && eq3 && eq4 && eq5 && eq6) quartas6 = quartasSeis(eq3, eq4, eq5, eq6, mesmoGrupo);
+    const rotulo6 = (e: EquipeClassificadaPdf | null, padrao: number) =>
+      formatarPosicaoClassificacao(e && posicoes.includes(e) ? posicoes.indexOf(e) + 3 : padrao);
     rounds.push({
       titulo: "Quartas de final",
       jogos: [
-        `J1: ${formatarEquipeComNome(eq3, formatarPosicaoClassificacao(3))} x ${formatarEquipeComNome(eq6, formatarPosicaoClassificacao(6))}`,
-        `J2: ${formatarEquipeComNome(eq4, formatarPosicaoClassificacao(4))} x ${formatarEquipeComNome(eq5, formatarPosicaoClassificacao(5))}`,
+        `J1: ${nomeSeDefinido(quartas6[0].a, rotulo6(quartas6[0].a, 3))} x ${nomeSeDefinido(quartas6[0].b, rotulo6(quartas6[0].b, 6))}`,
+        `J2: ${nomeSeDefinido(quartas6[1].a, rotulo6(quartas6[1].a, 4))} x ${nomeSeDefinido(quartas6[1].b, rotulo6(quartas6[1].b, 5))}`,
       ],
     });
     rounds.push({
       titulo: "Semifinais",
       jogos: [
-        `SF1: ${formatarEquipeComNome(eq1, formatarPosicaoClassificacao(1))} x Vencedor do J2`,
-        `SF2: ${formatarEquipeComNome(eq2, formatarPosicaoClassificacao(2))} x Vencedor do J1`,
+        `SF1: ${nomeSeDefinido(eq1, formatarPosicaoClassificacao(1))} x Vencedor do J2`,
+        `SF2: ${nomeSeDefinido(eq2, formatarPosicaoClassificacao(2))} x Vencedor do J1`,
       ],
     });
     rounds.push({
@@ -493,8 +530,8 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
     rounds.push({
       titulo: "Semifinais",
       jogos: [
-        `SF1: ${formatarEquipeComNome(g0p1, `1o do ${g0}`)} x ${formatarEquipeComNome(g1p2, `2o do ${g1}`)}`,
-        `SF2: ${formatarEquipeComNome(g1p1, `1o do ${g1}`)} x ${formatarEquipeComNome(g0p2, `2o do ${g0}`)}`,
+        `SF1: ${nomeSeDefinido(g0p1, `1o do ${g0}`)} x ${nomeSeDefinido(g1p2, `2o do ${g1}`)}`,
+        `SF2: ${nomeSeDefinido(g1p1, `1o do ${g1}`)} x ${nomeSeDefinido(g0p2, `2o do ${g0}`)}`,
       ],
     });
     rounds.push({
@@ -509,10 +546,10 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
     rounds.push({
       titulo: "Quartas de final",
       jogos: [
-        `J1: ${formatarEquipeComNome(obterColocadoGrupo(params, g0, 1), `1o do ${g0}`)} x ${formatarEquipeComNome(obterColocadoGrupo(params, g3, 2), `2o do ${g3}`)}`,
-        `J2: ${formatarEquipeComNome(obterColocadoGrupo(params, g1, 1), `1o do ${g1}`)} x ${formatarEquipeComNome(obterColocadoGrupo(params, g2, 2), `2o do ${g2}`)}`,
-        `J3: ${formatarEquipeComNome(obterColocadoGrupo(params, g2, 1), `1o do ${g2}`)} x ${formatarEquipeComNome(obterColocadoGrupo(params, g1, 2), `2o do ${g1}`)}`,
-        `J4: ${formatarEquipeComNome(obterColocadoGrupo(params, g3, 1), `1o do ${g3}`)} x ${formatarEquipeComNome(obterColocadoGrupo(params, g0, 2), `2o do ${g0}`)}`,
+        `J1: ${nomeSeDefinido(obterColocadoGrupo(params, g0, 1), `1o do ${g0}`)} x ${nomeSeDefinido(obterColocadoGrupo(params, g3, 2), `2o do ${g3}`)}`,
+        `J2: ${nomeSeDefinido(obterColocadoGrupo(params, g1, 1), `1o do ${g1}`)} x ${nomeSeDefinido(obterColocadoGrupo(params, g2, 2), `2o do ${g2}`)}`,
+        `J3: ${nomeSeDefinido(obterColocadoGrupo(params, g2, 1), `1o do ${g2}`)} x ${nomeSeDefinido(obterColocadoGrupo(params, g1, 2), `2o do ${g1}`)}`,
+        `J4: ${nomeSeDefinido(obterColocadoGrupo(params, g3, 1), `1o do ${g3}`)} x ${nomeSeDefinido(obterColocadoGrupo(params, g0, 2), `2o do ${g0}`)}`,
       ],
     });
     rounds.push({
@@ -581,7 +618,7 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
         const eqA = sementes[idx1] ?? null;
         const eqB = sementes[idx2] ?? null;
         jogosPrimeiraFase.push(
-          `J${jogoIdx}: ${formatarEquipeComNome(eqA, formatarPosicaoClassificacao(idx1 + 1))} x ${formatarEquipeComNome(eqB, formatarPosicaoClassificacao(idx2 + 1))}`
+          `J${jogoIdx}: ${nomeSeDefinido(eqA, formatarPosicaoClassificacao(idx1 + 1))} x ${nomeSeDefinido(eqB, formatarPosicaoClassificacao(idx2 + 1))}`
         );
       }
     }
@@ -614,7 +651,7 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
       const eqA = equipeNaPosicaoGeral(i);
       const eqB = equipeNaPosicaoGeral(totalClassificados + 1 - i);
       jogosPrimeiraFase.push(
-        `J${i}: ${formatarEquipeComNome(eqA, formatarPosicaoClassificacao(i))} x ${formatarEquipeComNome(eqB, formatarPosicaoClassificacao(totalClassificados + 1 - i))}`
+        `J${i}: ${nomeSeDefinido(eqA, formatarPosicaoClassificacao(i))} x ${nomeSeDefinido(eqB, formatarPosicaoClassificacao(totalClassificados + 1 - i))}`
       );
     }
     rounds.push({ titulo: primeiraFase, jogos: jogosPrimeiraFase });
@@ -644,6 +681,13 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
     observacoes.push(`Ha ${melhoresTerceiros} vaga(s) para melhores terceiros, definidos pela campanha na fase de grupos.`);
   }
 
+  if (!params.superCampeonato && grupos.length > 1) {
+    observacoes.push("Sempre que possivel, confrontos que ja aconteceram na fase de grupos nao se repetem nas quartas e semifinais.");
+  }
+  if (!gruposConcluidos) {
+    observacoes.push("Os nomes das duplas aparecem nos cruzamentos quando a fase de grupos terminar.");
+  }
+
   const classificadosDiretosHtml =
     classificadosDiretos.length > 0
       ? `
@@ -654,7 +698,7 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
               .map(
                 (c) => `
                   <div class="classificados-direto-item">
-                    <div class="classificados-direto-nome">${escapeHtml(c.equipe?.equipeNome ?? "-")}</div>
+                    <div class="classificados-direto-nome">${escapeHtml(gruposConcluidos ? c.equipe?.equipeNome ?? "-" : "A definir")}</div>
                     <div class="classificados-direto-label">${escapeHtml(c.label)}</div>
                   </div>
                 `
