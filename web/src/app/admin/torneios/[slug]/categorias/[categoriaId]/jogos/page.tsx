@@ -506,6 +506,14 @@ export default function AdminCategoriaJogosPage() {
     };
   }
 
+  // Liga, ou grupo unico com a final desligada: nao ha mata-mata para gerar
+  const semMataMata =
+    !!config &&
+    (config.formato === "LIGA" ||
+      (config.formato === "GRUPOS" &&
+        classificacao.length === 1 &&
+        (config.fase2?.habilitada === false || config.fase2?.temFinal === false)));
+
   async function carregarResultadoFinal() {
     try {
       const res = await fetch(`/api/v1/torneios/${slug}/categorias/${categoriaId}/partidas?fase=FINAL`, { cache: "no-store" });
@@ -2129,15 +2137,17 @@ export default function AdminCategoriaJogosPage() {
                 </Button>
               )}
             />
-            <Button
-              variant="primary"
-              disabled={gerandoProximaFase || fasePartidas === "FINAL"}
-              onClick={() => void gerarProximaFase()}
-              title="Gera o mata-mata depois dos grupos, ou sincroniza a fase seguinte"
-            >
-              {gerandoProximaFase ? "Gerando…" : rotuloProximaFase}
-              <ChevronRight />
-            </Button>
+            {!semMataMata && (
+              <Button
+                variant="primary"
+                disabled={gerandoProximaFase || fasePartidas === "FINAL"}
+                onClick={() => void gerarProximaFase()}
+                title="Gera o mata-mata depois dos grupos, ou sincroniza a fase seguinte"
+              >
+                {gerandoProximaFase ? "Gerando…" : rotuloProximaFase}
+                <ChevronRight />
+              </Button>
+            )}
           </>
         }
       />
