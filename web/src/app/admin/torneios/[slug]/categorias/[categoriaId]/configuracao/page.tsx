@@ -2315,6 +2315,33 @@ export default function AdminCategoriaJogosPage() {
                   {usaClassificacao && (
                     <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-line px-3.5 py-3">
                       <span>
+                        <span className="block text-[13px] font-bold text-ink">Grupo único sem final</span>
+                        <span className="block text-xs text-muted">Com um só grupo, não há mata-mata: o 1º da classificação é o campeão e o 2º, o vice.</span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={config.fase2?.temFinal === false}
+                        onChange={(e) =>
+                          setConfig((p) =>
+                            p
+                              ? {
+                                  ...p,
+                                  fase2: {
+                                    ...(p.fase2 ?? { habilitada: true, temFinal: true, disputaTerceiroLugar: false }),
+                                    temFinal: !e.target.checked,
+                                  },
+                                }
+                              : p
+                          )
+                        }
+                        className="h-5 w-5 shrink-0 accent-[#d9480f]"
+                      />
+                    </label>
+                  )}
+
+                  {usaClassificacao && (
+                    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-line px-3.5 py-3">
+                      <span>
                         <span className="block text-[13px] font-bold text-ink">Disputa de 3º lugar</span>
                         <span className="block text-xs text-muted">A semifinal gera a final e o jogo de 3º lugar automaticamente.</span>
                       </span>
