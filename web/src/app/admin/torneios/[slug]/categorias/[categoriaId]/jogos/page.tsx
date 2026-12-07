@@ -481,13 +481,38 @@ export default function AdminCategoriaJogosPage() {
     }
   }
 
+  /** Liga ou grupo unico sem final: com os jogos encerrados, 1o e 2o da classificacao sao campeao e vice. */
+  async function resultadoSemFinal() {
+    const [resCfg, resGrupos, resClass] = await Promise.all([
+      fetch(`/api/v1/torneios/${slug}/categorias/${categoriaId}/config`, { cache: "no-store" }),
+      fetch(`/api/v1/torneios/${slug}/categorias/${categoriaId}/partidas?fase=GRUPOS`, { cache: "no-store" }),
+      fetch(`/api/v1/torneios/${slug}/categorias/${categoriaId}/classificacao`, { cache: "no-store" }),
+    ]);
+    if (!resCfg.ok || !resGrupos.ok || !resClass.ok) return null;
+    const cfg = (await resCfg.json()) as CategoriaConfig;
+    const semFinal =
+      cfg.formato === "LIGA" || (cfg.formato === "GRUPOS" && (cfg.fase2?.habilitada === false || cfg.fase2?.temFinal === false));
+    if (!semFinal) return null;
+    const grupos = (await resClass.json()) as GrupoClassificacao[];
+    if (grupos.length !== 1) return null;
+    const jogosGrupo = ((await resGrupos.json()) as (Partida & { amistoso?: boolean })[]).filter((p) => !p.amistoso);
+    const encerrados = jogosGrupo.every((p) => p.status === "FINALIZADA" || p.status === "WO" || p.status === "CANCELADA");
+    if (!encerrados || !jogosGrupo.some((p) => p.status === "FINALIZADA" || p.status === "WO")) return null;
+    const [primeiro, segundo] = grupos[0].equipes;
+    if (!primeiro || !segundo) return null;
+    return {
+      campeao: primeiro.equipeNome || primeiro.equipeId.slice(0, 8),
+      vice: segundo.equipeNome || segundo.equipeId.slice(0, 8),
+    };
+  }
+
   async function carregarResultadoFinal() {
     try {
       const res = await fetch(`/api/v1/torneios/${slug}/categorias/${categoriaId}/partidas?fase=FINAL`, { cache: "no-store" });
       if (!res.ok) return setResultadoFinal(null);
       const jogos = (await res.json()) as Partida[];
       const final = jogos.find((p) => (p.status === "FINALIZADA" || p.status === "WO") && p.vencedorId);
-      if (!final) return setResultadoFinal(null);
+      if (!final) return setResultadoFinal(await resultadoSemFinal());
 
       const campeao = final.vencedorId === final.equipeAId ? final.equipeANome || final.equipeAId.slice(0, 8) : final.equipeBNome || final.equipeBId.slice(0, 8);
       const vice = final.vencedorId === final.equipeAId ? final.equipeBNome || final.equipeBId.slice(0, 8) : final.equipeANome || final.equipeAId.slice(0, 8);
