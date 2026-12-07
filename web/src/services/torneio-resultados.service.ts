@@ -2,6 +2,8 @@ import { db } from "@/db";
 import { categorias, partidas } from "@/db/schema";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { equipesDisplayService } from "@/services/equipes-display.service";
+import { categoriaConfigService } from "@/services/categoria-config.service";
+import { classificacaoCategoriaService } from "@/services/classificacao-categoria.service";
 
 export type PodioCategoria = {
   torneioId: string;
@@ -46,7 +48,10 @@ export class TorneioResultadosService {
     const finaisValidas = finais.filter(
       (item) => item.vencedorId && item.equipeAId && item.equipeBId && item.categoriaId && item.torneioId
     );
-    if (finaisValidas.length === 0) return result;
+    if (finaisValidas.length === 0) {
+      await this.acrescentarPodiosSemFinal(ids, result);
+      return result;
+    }
 
     const categoriaIds = Array.from(new Set(finaisValidas.map((i) => i.categoriaId).filter(Boolean))) as string[];
 
@@ -90,6 +95,8 @@ export class TorneioResultadosService {
       result.set(item.torneioId, atual);
     }
 
+    await this.acrescentarPodiosSemFinal(ids, result);
+
     for (const [torneioId, podios] of result.entries()) {
       result.set(
         torneioId,
@@ -98,6 +105,69 @@ export class TorneioResultadosService {
     }
 
     return result;
+  }
+
+  /**
+   * Categorias sem final (Liga, ou grupo unico com a final desligada): com todos os jogos encerrados,
+   * campeao e vice saem da classificacao do grupo.
+   */
+  private async acrescentarPodiosSemFinal(torneioIds: string[], result: Map<string, PodioCategoria[]>) {
+    const jogos = await db
+      .select({
+        torneioId: partidas.torneioId,
+        categoriaId: partidas.categoriaId,
+        categoriaNome: categorias.nome,
+        categoriaSlug: categorias.slug,
+        fase: partidas.fase,
+        status: partidas.status,
+        grupoId: partidas.grupoId,
+        amistoso: partidas.amistoso,
+      })
+      .from(partidas)
+      .innerJoin(categorias, eq(partidas.categoriaId, categorias.id))
+      .where(inArray(partidas.torneioId, torneioIds));
+
+    const porCategoria = new Map<string, typeof jogos>();
+    for (const j of jogos) {
+      if (!j.categoriaId || j.amistoso) continue;
+      const lista = porCategoria.get(j.categoriaId) ?? [];
+      lista.push(j);
+      porCategoria.set(j.categoriaId, lista);
+    }
+
+    const jaTemPodio = new Set(Array.from(result.values()).flat().map((p) => p.categoriaId));
+    for (const [categoriaId, lista] of porCategoria) {
+      if (jaTemPodio.has(categoriaId)) continue;
+      // so fase de grupos, todos encerrados, num grupo so
+      if (lista.some((j) => j.fase !== "GRUPOS")) continue;
+      if (!lista.every((j) => j.status === "FINALIZADA" || j.status === "WO" || j.status === "CANCELADA")) continue;
+      if (!lista.some((j) => j.status === "FINALIZADA" || j.status === "WO")) continue;
+      if (new Set(lista.map((j) => j.grupoId).filter(Boolean)).size !== 1) continue;
+
+      const config = await categoriaConfigService.obterOuDefault(categoriaId);
+      const semFinal =
+        config.formato === "LIGA" ||
+        (config.formato === "GRUPOS" && (config.fase2?.habilitada === false || config.fase2?.temFinal === false));
+      if (!semFinal) continue;
+
+      const grupos = await classificacaoCategoriaService.obterClassificacao(categoriaId);
+      const [primeiro, segundo] = grupos[0]?.equipes ?? [];
+      if (!primeiro || !segundo) continue;
+
+      const ref = lista[0];
+      const atual = result.get(ref.torneioId!) ?? [];
+      atual.push({
+        torneioId: ref.torneioId!,
+        categoriaId,
+        categoriaNome: ref.categoriaNome,
+        categoriaSlug: ref.categoriaSlug,
+        campeaoEquipeId: primeiro.equipeId,
+        campeaoNome: primeiro.equipeNome ?? "Dupla campea",
+        viceEquipeId: segundo.equipeId,
+        viceNome: segundo.equipeNome ?? "Dupla vice-campea",
+      });
+      result.set(ref.torneioId!, atual);
+    }
   }
 
   async listarPodioPorTorneio(torneioId: string) {
