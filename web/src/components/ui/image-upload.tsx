@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Upload, X, Loader2, Image as ImageIcon } from "lucide-react";
+import { Upload, X, Loader2, Download, Image as ImageIcon } from "lucide-react";
 import Image from "next/image";
 
 interface ImageUploadProps {
@@ -15,6 +15,38 @@ interface ImageUploadProps {
 export function ImageUpload({ value, onChange, label, folder = "uploads", className }: ImageUploadProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [baixando, setBaixando] = useState(false);
+
+  // a imagem fica em outro dominio (GCS): busca pelo proxy e salva como arquivo
+  async function baixarImagem() {
+    if (!value) return;
+    setBaixando(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/image-proxy?url=${encodeURIComponent(value)}`, { cache: "no-store" });
+      if (!res.ok) throw new Error("Não foi possível baixar a imagem");
+      const blob = await res.blob();
+      const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg").replace(/[^a-z0-9]/gi, "");
+      const nomeBase = (label || "imagem")
+        .normalize("NFD")
+        .replace(/[̀-ͯ]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${nomeBase || "imagem"}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError(err.message || "Erro ao baixar imagem");
+    } finally {
+      setBaixando(false);
+    }
+  }
 
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -65,6 +97,18 @@ export function ImageUpload({ value, onChange, label, folder = "uploads", classN
               className="object-cover"
               sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
             />
+            <button
+              onClick={(e) => {
+                e.preventDefault();
+                void baixarImagem();
+              }}
+              disabled={baixando}
+              className="absolute top-2 right-11 p-1 bg-white/90 text-slate-700 rounded-full shadow hover:bg-white transition-colors z-10 disabled:opacity-60"
+              type="button"
+              title="Baixar imagem"
+            >
+              {baixando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+            </button>
             <button
               onClick={(e) => {
                 e.preventDefault();
