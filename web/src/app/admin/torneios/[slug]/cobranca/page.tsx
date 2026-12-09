@@ -57,6 +57,63 @@ export default function AdminCobrancaInscricoesPage() {
   const [somenteMultiplasInscricoes, setSomenteMultiplasInscricoes] = useState(false);
   const [expandido, setExpandido] = useState<Record<string, boolean>>({});
   const [salvandoChave, setSalvandoChave] = useState<string | null>(null);
+  const [recalculando, setRecalculando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  // aplica os valores atuais do torneio (1a inscricao / adicional) nas inscricoes ainda nao pagas
+  async function recalcularValores() {
+    const fmt = (v: string | null) => (v === null ? "sem valor" : formatCurrency(v));
+    try {
+      setRecalculando(true);
+      setErro(null);
+      setAviso(null);
+      const previa = await fetch(`/api/v1/torneios/${slug}/cobranca/recalcular`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aplicar: false }),
+      });
+      const dadosPrevia = (await previa.json().catch(() => null)) as any;
+      if (!previa.ok) throw new Error(dadosPrevia?.error || "Falha ao calcular os novos valores");
+      const alteracoes = (dadosPrevia?.alteracoes ?? []) as {
+        atletaNome: string;
+        categoriaNome: string;
+        ordem: number;
+        valorAtual: string | null;
+        valorNovo: string | null;
+      }[];
+      if (alteracoes.length === 0) {
+        setAviso("Todas as inscrições não pagas já estão com os valores atuais do torneio.");
+        return;
+      }
+      const linhas = alteracoes
+        .slice(0, 15)
+        .map((a) => `• ${a.atletaNome} (${a.categoriaNome}, ${a.ordem}ª inscrição): ${fmt(a.valorAtual)} → ${fmt(a.valorNovo)}`);
+      if (alteracoes.length > 15) linhas.push(`… e mais ${alteracoes.length - 15}`);
+      const ok = window.confirm(
+        [
+          `${alteracoes.length} inscrição(ões) não paga(s) vão mudar de valor:`,
+          "",
+          ...linhas,
+          "",
+          "Inscrições já pagas não mudam. Confirmar?",
+        ].join(String.fromCharCode(10))
+      );
+      if (!ok) return;
+      const res = await fetch(`/api/v1/torneios/${slug}/cobranca/recalcular`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aplicar: true }),
+      });
+      const dados = (await res.json().catch(() => null)) as any;
+      if (!res.ok) throw new Error(dados?.error || "Falha ao atualizar os valores");
+      setAviso(`${dados?.alteracoes?.length ?? alteracoes.length} valor(es) atualizado(s).`);
+      await carregar();
+    } catch (e: any) {
+      setErro(e?.message || "Erro ao recalcular valores");
+    } finally {
+      setRecalculando(false);
+    }
+  }
 
   async function carregar() {
     try {
@@ -248,10 +305,21 @@ export default function AdminCobrancaInscricoesPage() {
             <RefreshCw className="h-4 w-4" />
             Atualizar
           </button>
+          <button
+            type="button"
+            onClick={() => void recalcularValores()}
+            disabled={carregando || recalculando}
+            title="Aplica o valor da 1ª inscrição e o valor adicional atuais do torneio nas inscrições ainda não pagas"
+            className="inline-flex items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <DollarSign className="h-4 w-4" />
+            {recalculando ? "Recalculando…" : "Recalcular valores"}
+          </button>
         </div>
       </div>
 
       {erro ? <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{erro}</div> : null}
+      {aviso ? <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{aviso}</div> : null}
 
       {!carregando && data && resumoPorValorGeral.length > 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
