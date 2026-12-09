@@ -57,7 +57,9 @@ function extractPlayCandidate(item: any): PlayCandidate | null {
   const playnaquadraAtletaId = String(item?.id || item?._id || item?.atletaId || item?.usuarioId || "").trim() || null;
   const nome = String(item?.nome || item?.usuario?.nome || item?.atleta?.nome || "").trim();
   const email = normalizeEmail(item?.email || item?.usuario?.email || item?.atleta?.email || "");
-  const telefone = String(item?.telefone || item?.usuario?.telefone || item?.atleta?.telefone || "").trim() || null;
+  // o Play devolve o telefone do atleta em "fone"
+  const telefone =
+    String(item?.fone || item?.telefone || item?.usuario?.fone || item?.usuario?.telefone || item?.atleta?.fone || item?.atleta?.telefone || "").trim() || null;
 
   if (!playnaquadraAtletaId && !nome && !email) return null;
 
@@ -210,7 +212,14 @@ export async function POST(
     let camisetasAtualizadas = 0;
 
     for (const atleta of atletas) {
-      const match = await resolverMelhorMatchPlay(token, atleta);
+      // com o id do Play, consulta direto o atleta: a busca por nome/email so enxerga atletas da propria arena
+      let playData: Awaited<ReturnType<typeof playGetAtletaById>> | null = null;
+      if (atleta.atletaPlaynaquadraId) {
+        playData = await playGetAtletaById({ token, atletaId: atleta.atletaPlaynaquadraId });
+        if (!playData.res.ok) playData = null;
+      }
+      const doId = playData ? extractPlayCandidate(playData.data) : null;
+      const match = doId?.telefone ? doId : (await resolverMelhorMatchPlay(token, atleta)) ?? doId;
       const playId = match?.playnaquadraAtletaId || atleta.atletaPlaynaquadraId || null;
       const telefone = normalizeOption(match?.telefone) || null;
 
@@ -250,7 +259,7 @@ export async function POST(
       }
 
       if (!normalizeOption(atleta.atletaCamiseta) && playId) {
-        const playData = await playGetAtletaById({ token, atletaId: playId });
+        if (!playData || playId !== atleta.atletaPlaynaquadraId) playData = await playGetAtletaById({ token, atletaId: playId });
         if (playData.res.ok) {
           const camisetaPlay = extractCamisetaFromPlay(playData.data);
           const camisetaMatch = opcoes.length > 0 ? findMatch(opcoes, camisetaPlay) : normalizeOption(camisetaPlay);
