@@ -1,4 +1,4 @@
-import { quartasGrupos6Bye, quartasSeis } from "@/lib/cruzamento-sem-repeticao";
+import { ordemSementesChave, quartasGrupos6Bye, quartasSeis } from "@/lib/cruzamento-sem-repeticao";
 
 type PartidaTabelaPdf = {
   id: string;
@@ -635,43 +635,50 @@ function montarSecaoEliminatorias(params: AbrirTabelaJogosPdfPorChavesParams) {
     ]});
     rounds.push({ titulo: "Final", jogos: ["F: Vencedor da SF1 x Vencedor da SF2"] });
     observacoes.push("10 classificados (5 chaves x 2) geram chave com 16 slots; os 6 melhores seeds passam direto pelas oitavas (bye).");
-  } else if ([2, 4, 8, 16].includes(totalClassificados)) {
-    const primeiraFase = faseParaQuantidade(totalClassificados);
+  } else if ([2, 4, 8, 12, 16].includes(totalClassificados)) {
+    // chave por semente na ordem do chaveamento: 1o e 2o so se cruzam na final; com 12, os 4 melhores passam direto
+    let tamanho = 1;
+    while (tamanho < totalClassificados) tamanho *= 2;
+    const nomeRodada = (vagas: number) =>
+      vagas === 16 ? "Oitavas de final" : vagas === 8 ? "Quartas de final" : vagas === 4 ? "Semifinais" : "Final";
+    const prefixoRodada = (vagas: number) => (vagas === 16 ? "J" : vagas === 8 ? "Q" : vagas === 4 ? "SF" : "F");
+    const ordem = ordemSementesChave(tamanho);
+    let vagas: string[] = [];
     const jogosPrimeiraFase: string[] = [];
-    const pot = totalClassificados;
-    const classificadosReais = rankingOrdenado.length;
-    const byesCount = pot - classificadosReais;
-    if (byesCount > 0) {
-      for (let i = 0; i < byesCount; i += 1) {
-        const eq = equipeNaPosicaoGeral(i + 1);
-        if (eq) classificadosDiretos.push({ label: `${formatarPosicaoClassificacao(i + 1)} classificado - bye`, equipe: eq });
+    let jogoIdx = 0;
+    const prefixoInicial = prefixoRodada(tamanho);
+    for (let i = 0; i < ordem.length; i += 2) {
+      const x = Math.min(ordem[i], ordem[i + 1]);
+      const y = Math.max(ordem[i], ordem[i + 1]);
+      if (y <= totalClassificados) {
+        jogoIdx += 1;
+        const rotulo = tamanho === 2 ? "F" : `${prefixoInicial}${jogoIdx}`;
+        jogosPrimeiraFase.push(
+          `${rotulo}: ${nomeSeDefinido(equipeNaPosicaoGeral(x), formatarPosicaoClassificacao(x))} x ${nomeSeDefinido(equipeNaPosicaoGeral(y), formatarPosicaoClassificacao(y))}`
+        );
+        vagas.push(`Vencedor do ${rotulo}`);
+      } else {
+        const eq = equipeNaPosicaoGeral(x);
+        if (eq) classificadosDiretos.push({ label: `${formatarPosicaoClassificacao(x)} classificado - bye p/ ${nomeRodada(tamanho / 2).toLowerCase()}`, equipe: eq });
+        vagas.push(`${formatarPosicaoClassificacao(x)} classificado`);
       }
     }
-    for (let i = 1; i <= totalClassificados / 2; i += 1) {
-      const eqA = equipeNaPosicaoGeral(i);
-      const eqB = equipeNaPosicaoGeral(totalClassificados + 1 - i);
-      jogosPrimeiraFase.push(
-        `J${i}: ${nomeSeDefinido(eqA, formatarPosicaoClassificacao(i))} x ${nomeSeDefinido(eqB, formatarPosicaoClassificacao(totalClassificados + 1 - i))}`
-      );
+    rounds.push({ titulo: nomeRodada(tamanho), jogos: jogosPrimeiraFase });
+    while (vagas.length > 1) {
+      const qtd = vagas.length;
+      const prefixo = prefixoRodada(qtd);
+      const jogos: string[] = [];
+      const proximas: string[] = [];
+      for (let i = 0; i < qtd; i += 2) {
+        const rotulo = qtd === 2 ? "F" : `${prefixo}${i / 2 + 1}`;
+        jogos.push(`${rotulo}: ${vagas[i]} x ${vagas[i + 1]}`);
+        proximas.push(`Vencedor ${qtd === 4 ? "da" : "do"} ${rotulo}`);
+      }
+      rounds.push({ titulo: nomeRodada(qtd), jogos });
+      vagas = proximas;
     }
-    rounds.push({ titulo: primeiraFase, jogos: jogosPrimeiraFase });
-    if (totalClassificados >= 8) {
-      rounds.push({
-        titulo: "Semifinais",
-        jogos: [
-          "SF1: Vencedor do J1 x Vencedor do J2",
-          `SF2: Vencedor do J${totalClassificados / 2 - 1} x Vencedor do J${totalClassificados / 2}`,
-        ],
-      });
-      rounds.push({
-        titulo: "Final",
-        jogos: ["F: Vencedor da SF1 x Vencedor da SF2"],
-      });
-    } else if (totalClassificados === 4) {
-      rounds.push({
-        titulo: "Final",
-        jogos: ["F: Vencedor do J1 x Vencedor do J2"],
-      });
+    if (totalClassificados === 12) {
+      observacoes.push("12 classificados geram chave com 16 vagas; os 4 melhores passam direto para as quartas (bye).");
     }
   } else {
     observacoes.push("Os cruzamentos do mata-mata dependem da quantidade final de classificados desta categoria.");

@@ -4,7 +4,7 @@ import { and, eq, inArray, not, or } from "drizzle-orm";
 import { montarConfrontosProximaFase, sortearChaveDireta } from "@/services/mata-mata-direto";
 import { categoriaConfigService } from "@/services/categoria-config.service";
 import { classificacaoCategoriaService } from "@/services/classificacao-categoria.service";
-import { escolherSemRepeticao, quartasGrupos6Bye, quartasSeis } from "@/lib/cruzamento-sem-repeticao";
+import { escolherSemRepeticao, primeiraRodadaChave, quartasGrupos6Bye, quartasSeis } from "@/lib/cruzamento-sem-repeticao";
 import { deveInvalidarCardPartida, excluirCardPartidaDoGcs } from "@/services/partida-card-cache.service";
 
 type Fase = "OITAVAS" | "QUARTAS" | "SEMI" | "FINAL" | "TERCEIRO_LUGAR";
@@ -926,7 +926,34 @@ export class MataMataService {
     const byesTotal = tamanhoChaveOriginalNormal - totalQualificados;
     const byesEquipesIds: string[] = byesTotal > 0 ? seeds.slice(0, byesTotal) : [];
 
-    if (temByesNaPrimeiraFase && params.faseAtual === "OITAVAS" && totalQualificados === 10) {
+    if (params.faseAtual === "OITAVAS" && totalQualificados === 12) {
+      // 12 classificados: 1a-4a sementes passaram direto. Quartas na ordem da chave:
+      // 1a x venc.(8x9), 4a x venc.(5x12) | 2a x venc.(7x10), 3a x venc.(6x11) -> 1a e 2a so na final
+      const rank = new Map<string, number>();
+      for (let i = 0; i < seeds.length; i++) rank.set(seeds[i], i + 1);
+      const jogosOitavas = await db
+        .select({ equipeAId: partidas.equipeAId, equipeBId: partidas.equipeBId, vencedorId: partidas.vencedorId })
+        .from(partidas)
+        .where(and(eq(partidas.torneioId, params.torneioId), eq(partidas.categoriaId, params.categoriaId), eq(partidas.fase, "OITAVAS")));
+      // cada jogo e identificado pela semente mais forte dele (5, 6, 7 ou 8)
+      const vencedorDoJogoDa = new Map<number, string>();
+      for (const j of jogosOitavas) {
+        const melhor = Math.min(rank.get(j.equipeAId ?? "") ?? 999, rank.get(j.equipeBId ?? "") ?? 999);
+        if (j.vencedorId) vencedorDoJogoDa.set(melhor, j.vencedorId);
+      }
+      const [s1, s2, s3, s4] = seeds;
+      const [v5, v6, v7, v8] = [5, 6, 7, 8].map((s) => vencedorDoJogoDa.get(s));
+      if (!s1 || !s2 || !s3 || !s4 || !v5 || !v6 || !v7 || !v8) return { faseProxima, pairings: [] as { a: string; b: string }[] };
+      const ladoDeCima = [
+        [{ a: s1, b: v8 }, { a: s4, b: v5 }],
+        [{ a: s1, b: v5 }, { a: s4, b: v8 }],
+      ];
+      const ladoDeBaixo = [
+        [{ a: s2, b: v7 }, { a: s3, b: v6 }],
+        [{ a: s2, b: v6 }, { a: s3, b: v7 }],
+      ];
+      pairings.push(...escolherSemRepeticao(ladoDeCima, jaSeEnfrentaram), ...escolherSemRepeticao(ladoDeBaixo, jaSeEnfrentaram));
+    } else if (temByesNaPrimeiraFase && params.faseAtual === "OITAVAS" && totalQualificados === 10) {
       const rank = new Map<string, number>();
       for (let i = 0; i < seeds.length; i++) rank.set(seeds[i], i + 1);
 
@@ -1572,8 +1599,8 @@ export class MataMataService {
       return { fase: null as any, partidasCriadas: 0, qualificados: total };
     }
 
-    if (!(isPowerOfTwo(total) || total === 6 || total === 10)) {
-      throw new Error("Quantidade de classificados não fecha chave (2/4/6/8/10/16). Ajuste porGrupo/melhoresTerceiros.");
+    if (!(isPowerOfTwo(total) || total === 6 || total === 10 || total === 12)) {
+      throw new Error("Quantidade de classificados não fecha chave (2/4/6/8/10/12/16). Ajuste porGrupo/melhoresTerceiros.");
     }
 
     const jogosMataMata = await db
@@ -1668,16 +1695,20 @@ export class MataMataService {
       const g0 = gruposOrdenados[0].equipes;
       pairings.push({ a: g0[0].equipeId, b: g0[1].equipeId });
     } else {
-      for (let i = 0; i < seedIds.length / 2; i++) {
-        pairings.push({ a: seedIds[i], b: seedIds[seedIds.length - 1 - i] });
-      }
+      // chave por semente na ordem do chaveamento (1 e 2 so se cruzam na final); com 12, as 4 melhores passam direto as quartas
+      const grupoDe = new Map(qualificados.map((q) => [q.equipeId, q.grupoId] as const));
+      const { jogos } = primeiraRodadaChave(seedIds, (a, b) => !!grupoDe.get(a) && grupoDe.get(a) === grupoDe.get(b));
+      pairings.push(...jogos);
     }
 
     // chave completa (sem byes): cada jogo guarda a posicao e o avanco segue jogo a jogo
     const comPosicao = isPowerOfTwo(total) && pairings.length * 2 === total;
     let partidasCriadas = 0;
+    const baseCriacao = Date.now();
     for (const [i, p] of pairings.entries()) {
       await db.insert(partidas).values({
+        // horario explicito guarda a ordem da chave (jogos vizinhos formam o proximo confronto)
+        criadoEm: new Date(baseCriacao + i),
         posicaoChave: comPosicao ? i + 1 : null,
         torneioId: params.torneioId,
         categoriaId: params.categoriaId,
@@ -1904,8 +1935,11 @@ export class MataMataService {
     if (calc.pairings.length === 0) return { faseCriada: null as any, partidasCriadas: 0 };
 
     let partidasCriadas = 0;
-    for (const p of calc.pairings) {
+    const base = Date.now();
+    for (const [ordem, p] of calc.pairings.entries()) {
       await db.insert(partidas).values({
+        // horario explicito guarda a ordem da chave (jogos vizinhos formam o proximo confronto)
+        criadoEm: new Date(base + ordem),
         torneioId: params.torneioId,
         categoriaId: params.categoriaId,
         grupoId: null,
