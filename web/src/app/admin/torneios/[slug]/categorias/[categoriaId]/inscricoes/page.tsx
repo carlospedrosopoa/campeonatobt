@@ -78,6 +78,15 @@ function normalizarGeneroAtleta(value: unknown): GeneroAtletaForm {
   return "";
 }
 
+// mesmo padrao do servidor: primeiros nomes em ordem alfabetica, separados por "/"
+function nomeEquipeAutomatico(...nomes: string[]) {
+  return nomes
+    .map((n) => (n || "").trim().split(/\s+/)[0])
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b))
+    .join("/");
+}
+
 export default function AdminCategoriaInscricoesPage() {
   const params = useParams<{ slug: string; categoriaId: string }>();
   const searchParams = useSearchParams();
@@ -144,6 +153,20 @@ export default function AdminCategoriaInscricoesPage() {
   const categoriaEhSimples = categoriaEhIndividual(tipoParticipacao);
   // duplas sorteadas ja formadas no sorteio sao editadas como dupla
   const formIndividual = categoriaEhSimples && !((editandoInscricao?.equipe.atletas.length ?? 0) > 1);
+
+  // ao trocar um atleta, o nome da equipe acompanha (a menos que tenha sido personalizado)
+  const nomesAtletasAnterioresRef = useRef<{ a: string; b: string } | null>(null);
+  useEffect(() => {
+    const anteriores = nomesAtletasAnterioresRef.current;
+    nomesAtletasAnterioresRef.current = { a: form.atletaANome, b: form.atletaBNome };
+    if (!anteriores || (anteriores.a === form.atletaANome && anteriores.b === form.atletaBNome)) return;
+    setForm((p) => {
+      const atual = p.equipeNome.trim();
+      if (atual && atual.toLowerCase() !== nomeEquipeAutomatico(anteriores.a, anteriores.b).toLowerCase()) return p;
+      const novo = nomeEquipeAutomatico(p.atletaANome, p.atletaBNome);
+      return novo === p.equipeNome ? p : { ...p, equipeNome: novo };
+    });
+  }, [form.atletaANome, form.atletaBNome]);
   const labelCapitaoAtletaA = form.atletaANome.trim() || "Atleta 1";
   const labelCapitaoAtletaB = form.atletaBNome.trim() || "Atleta 2";
   // atleta vinculado ao Play: nome e email sao do cadastro dele (para outro atleta, "Trocar atleta")
