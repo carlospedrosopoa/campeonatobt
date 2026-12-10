@@ -194,6 +194,9 @@ export function montarSvgInfografico(p: InfograficoParams, logoDataUrl?: string 
   const byes = primeira.filter((m) => !m.jogo).length;
   // re-seed por ranking depois da primeira rodada: 10 classificados e Super Campeonato com byes
   const reseed10 = T === 10 || Boolean(sc && temByes);
+  const jogosPrimeira = primeira.filter((m) => m.jogo);
+  // com re-seed e 2+ jogos, o vencedor nao vai para um lado fixo: vai para a vaga da sua colocacao
+  const reseedSolto = reseed10 && jogosPrimeira.length >= 2;
   // estruturas em que o servidor cruza os grupos (1º de um x 2º de outro) em vez de usar a ordem geral
   let cruzamento: [string, string][] | null = null;
   if (p.melhoresTerceiros === 0) {
@@ -278,6 +281,18 @@ export function montarSvgInfografico(p: InfograficoParams, logoDataUrl?: string 
   const folha: Caixa[] = [];
   if (cruzamento) {
     for (const [a, b] of cruzamento) folha.push({ linhas: [a, b], feeders: [null, null], cy: 0 });
+  } else if (comByes && reseedSolto) {
+    const ordemFolha = ordemSementesChave(folhaVagas);
+    const nv = jogosPrimeira.length;
+    const rotVenc = (k: number) => {
+      const r2 = nomeRodadaExtenso(tamanho);
+      if (nv === 2) return k === 1 ? `Melhor venc. ${r2}` : `Pior venc. ${r2}`;
+      return `${k}º melhor venc.`;
+    };
+    const rot = (pos: number) => (pos <= byes ? ord(pos) : rotVenc(pos - byes));
+    for (let i = 0; i < ordemFolha.length; i += 2) {
+      folha.push({ linhas: [rot(ordemFolha[i]), rot(ordemFolha[i + 1])], feeders: [null, null], cy: 0 });
+    }
   } else if (comByes) {
     for (let i = 0; i < primeira.length; i += 2) {
       const lado = [primeira[i], primeira[i + 1]].map((m) => {
@@ -325,7 +340,7 @@ export function montarSvgInfografico(p: InfograficoParams, logoDataUrl?: string 
         return;
       }
       cx2.linhas.forEach((txt, k) => {
-        const ehSemente = !txt.startsWith("Venc");
+        const ehSemente = !/venc/i.test(txt);
         const ty = k === 0 ? yy + qh / 2 - (qh < 80 ? 10 : 16) : yy + qh - (qh < 80 ? 10 : 16);
         s += t(cx + 18, ty, txt, { size: txt.length > 13 ? Math.min(tamLinha, 22) : tamLinha, w: ehSemente ? 800 : 700, fill: ehSemente ? (cruzamento ? corDaPosicao(parseInt(txt, 10) || 1) : C.ouro) : C.sub });
       });
@@ -342,6 +357,20 @@ export function montarSvgInfografico(p: InfograficoParams, logoDataUrl?: string 
         s += linha([[colX[0] + colW, fy + fh / 2], [cx, alvoY]], C.laranja);
       });
     });
+    if (comByes && reseedSolto) {
+      // jogos da primeira rodada empilhados, sem ligacao fixa com a vaga seguinte
+      const fh = 70;
+      const gap = 24;
+      const alt = jogosPrimeira.length * fh + (jogosPrimeira.length - 1) * gap;
+      const meio = (folha[0].cy + folha[folha.length - 1].cy) / 2;
+      let fy = meio - alt / 2;
+      jogosPrimeira.forEach((m) => {
+        s += rect(colX[0], fy, colW, fh, { r: 14, stroke: C.laranja });
+        s += t(colX[0] + colW / 2, fy + fh / 2 + 10, `${ord(m.x)} × ${ord(m.y)}`, { size: 30, w: 800, anchor: "middle" });
+        fy += fh + gap;
+      });
+      s += t(colX[0] + colW / 2, fy + 14, "vencedores reclassificados", { size: 19, w: 600, anchor: "middle", fill: C.sub });
+    }
   }
 
   // rodadas seguintes: cada caixa no meio das duas que a alimentam
@@ -397,8 +426,9 @@ export function montarSvgInfografico(p: InfograficoParams, logoDataUrl?: string 
 
   if (cruzamento) {
     if (p.porGrupo === 2) notas.push(`${part === "dupla" ? "Duplas" : "Atletas"} do mesmo grupo só se reencontram na final`);
-  } else if (reseed10 && primeira.filter((m) => m.jogo).length >= 2) {
-    notas.push(`1º pega ${fem ? "a vencedora" : "o vencedor"} das ${nomeRodadaExtenso(tamanho)} de pior colocação; 2º, ${fem ? "a outra" : "o outro"}`);
+  } else if (reseedSolto) {
+    notas.push(`${fem ? "As vencedoras" : "Os vencedores"} das ${nomeRodadaExtenso(tamanho)} voltam à ordem da classificação geral`);
+    if (jogosPrimeira.length === 2) notas.push(`O 1º pega ${fem ? "a de pior colocação" : "o de pior colocação"}; o 2º, ${fem ? "a outra" : "o outro"}`);
   } else if (T >= 4) {
     notas.push("1º e 2º só podem se cruzar na final");
   }
@@ -407,8 +437,8 @@ export function montarSvgInfografico(p: InfograficoParams, logoDataUrl?: string 
 }
 
 function finalizar(s: string, notas: string[], logoDataUrl?: string | null, yNotas?: number) {
-  const yr = Math.min(H - 200, yNotas ?? H - 200);
-  notas.forEach((nota, i) => (s += t(W / 2, yr + i * 40, nota, { size: 25, w: 600, anchor: "middle", fill: i === 0 ? C.texto : C.sub })));
+  const yr = Math.min(H - 170 - Math.max(notas.length - 1, 0) * 36, yNotas ?? H - 200);
+  notas.forEach((nota, i) => (s += t(W / 2, yr + i * 36, nota, { size: 25, w: 600, anchor: "middle", fill: i === 0 ? C.texto : C.sub })));
   if (logoDataUrl) {
     s += rect((W - 230) / 2, H - 142, 230, 124, { r: 18, fill: "#f4f1ea", stroke: "#f4f1ea" });
     s += `<image x="${(W - 210) / 2}" y="${H - 136}" width="210" height="118" href="${logoDataUrl}" xlink:href="${logoDataUrl}"/>`;
