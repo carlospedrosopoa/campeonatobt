@@ -34,3 +34,48 @@ export function quartasSeis<T>(s3: T, s4: T, s5: T, s6: T, jaSeEnfrentaram: (a: 
     jaSeEnfrentaram,
   );
 }
+
+/** Ordem das sementes numa chave de tamanho potencia de 2 (8 -> 1,8,4,5,2,7,3,6): 1 e 2 so se cruzam na final. */
+export function ordemSementesChave(tamanho: number): number[] {
+  let ordem = [1];
+  while (ordem.length < tamanho) {
+    const n = ordem.length * 2;
+    ordem = ordem.flatMap((s) => [s, n + 1 - s]);
+  }
+  return ordem;
+}
+
+/**
+ * Primeira rodada do mata-mata por semente (seeds[0] = melhor), com byes para as melhores quando
+ * a quantidade nao e potencia de 2. Os jogos saem na ordem da chave: jogos vizinhos formam o
+ * proximo confronto. Se um jogo repete confronto do grupo, troca o adversario (a semente mais fraca)
+ * com o de outro jogo, preferindo sementes proximas.
+ */
+export function primeiraRodadaChave<T>(seeds: T[], jaSeEnfrentaram: (a: T, b: T) => boolean): { jogos: Confronto<T>[]; byes: T[] } {
+  let tamanho = 1;
+  while (tamanho < seeds.length) tamanho *= 2;
+  const ordem = ordemSementesChave(tamanho);
+  const jogos: { a: number; b: number }[] = [];
+  const byes: T[] = [];
+  for (let i = 0; i < ordem.length; i += 2) {
+    const [x, y] = [ordem[i], ordem[i + 1]];
+    if (x <= seeds.length && y <= seeds.length) jogos.push({ a: Math.min(x, y), b: Math.max(x, y) });
+    else byes.push(seeds[Math.min(x, y) - 1]);
+  }
+  const repete = (j: { a: number; b: number }) => jaSeEnfrentaram(seeds[j.a - 1], seeds[j.b - 1]);
+  for (const jogo of jogos) {
+    if (!repete(jogo)) continue;
+    const candidatos = jogos
+      .filter((o) => o !== jogo)
+      .sort((p, q) => Math.abs(p.b - jogo.b) - Math.abs(q.b - jogo.b));
+    for (const outro of candidatos) {
+      const trocaJogo = { a: jogo.a, b: outro.b };
+      const trocaOutro = { a: outro.a, b: jogo.b };
+      if (!repete(trocaJogo) && !repete(trocaOutro)) {
+        [jogo.b, outro.b] = [outro.b, jogo.b];
+        break;
+      }
+    }
+  }
+  return { jogos: jogos.map((j) => ({ a: seeds[j.a - 1], b: seeds[j.b - 1] })), byes };
+}
