@@ -14,6 +14,8 @@ export type InfograficoParams = {
   melhoresTerceiros: number;
   temMataMata: boolean;
   terceiroLugar: boolean;
+  /** Super Campeonato: grupo unico em pontos corridos; passam os N melhores (porGrupo = N) */
+  superCampeonato?: { formatoPontos: "2_SET_SUPER_TIE" | "1_SET" } | null;
   logoUrl?: string;
 };
 
@@ -93,10 +95,34 @@ export function montarSvgInfografico(p: InfograficoParams, logoDataUrl?: string 
   const dataSub = p.dataLabel && !titulo.includes(p.dataLabel) ? p.dataLabel : null;
   const subtitulo = [dataSub, p.categoriaNome.toUpperCase()].filter(Boolean).join(" · ");
   s += t(W / 2, 158, subtitulo, { size: 38, w: 800, anchor: "middle", fill: C.laranja, ls: 3 });
-  s += t(W / 2, 202, `Como funciona o torneio · ${p.totalParticipantes} ${part}s`, { size: 28, w: 500, anchor: "middle", fill: C.sub });
+  s += t(W / 2, 202, `Como funciona ${p.superCampeonato ? "o Super Campeonato" : "o torneio"} · ${p.totalParticipantes} ${part}s`, { size: 28, w: 500, anchor: "middle", fill: C.sub });
 
-  // 1. grupos
   let y = 275;
+  const sc = p.superCampeonato ?? null;
+  if (sc) {
+    // 1. fase classificatoria do Super Campeonato: grupo unico, pontos por resultado
+    s += secao(y, "1", "FASE CLASSIFICATÓRIA");
+    const bx = 90;
+    const bw2 = 900;
+    const by = y + 30;
+    const linhasPts =
+      sc.formatoPontos === "1_SET"
+        ? [["Vitória no set", "3 pts"], ["Vitória no tie-break", "2 pts"], ["Derrota no tie-break", "1 pt"], ["Derrota no set", "0"], ["Vitória por WO", "3 pts"]]
+        : [["Vitória por 2 × 0", "3 pts"], ["Vitória por 2 × 1", "2 pts"], ["Derrota por 1 × 2", "1 pt"], ["Derrota por 0 × 2", "0"], ["Vitória por WO", "3 pts"]];
+    const bh2 = 110 + linhasPts.length * 46;
+    s += rect(bx, by, bw2, bh2);
+    s += t(W / 2, by + 50, `GRUPO ÚNICO · ${p.totalParticipantes} ${part}s`, { size: 30, w: 800, anchor: "middle" });
+    s += t(W / 2, by + 84, "Jogos em rodadas · pontos corridos", { size: 24, w: 500, anchor: "middle", fill: C.sub });
+    linhasPts.forEach(([a, b], i) => {
+      const yy = by + 110 + i * 46;
+      s += `<rect x="${bx + 40}" y="${yy}" width="${bw2 - 80}" height="38" rx="19" fill="${C.bg2}" opacity="0.55"/>`;
+      s += t(bx + 70, yy + 27, a, { size: 25, w: 600 });
+      s += t(bx + bw2 - 70, yy + 27, b, { size: 26, w: 900, anchor: "end", fill: i < 3 || i === 4 ? C.ouro : C.sub });
+    });
+    y = by + bh2 + 50;
+    s += t(W / 2, y, `Passam ${art} ${T} melhores da classificação para o mata-mata`, { size: 29, w: 700, anchor: "middle" });
+  } else {
+  // 1. grupos
   s += secao(y, "1", grupos > 1 ? "FASE DE GRUPOS" : "GRUPO ÚNICO");
   const cols = grupos <= 3 ? grupos : grupos === 4 ? 2 : grupos <= 6 ? 3 : 4;
   const gap = cols >= 4 ? 20 : 30;
@@ -151,6 +177,7 @@ export function montarSvgInfografico(p: InfograficoParams, logoDataUrl?: string 
     w: 700,
     anchor: "middle",
   });
+  }
 
   // estrutura da chave
   let tamanho = 1;
@@ -165,7 +192,8 @@ export function montarSvgInfografico(p: InfograficoParams, logoDataUrl?: string 
   }
   const temByes = primeira.some((m) => !m.jogo);
   const byes = primeira.filter((m) => !m.jogo).length;
-  const reseed10 = T === 10;
+  // re-seed por ranking depois da primeira rodada: 10 classificados e Super Campeonato com byes
+  const reseed10 = T === 10 || Boolean(sc && temByes);
   // estruturas em que o servidor cruza os grupos (1º de um x 2º de outro) em vez de usar a ordem geral
   let cruzamento: [string, string][] | null = null;
   if (p.melhoresTerceiros === 0) {
@@ -234,7 +262,7 @@ export function montarSvgInfografico(p: InfograficoParams, logoDataUrl?: string 
     s += t(W / 2, yTxt, faixaTxt, { size: faixaTxt.length > 60 ? 22 : 26, w: 600, anchor: "middle" });
     s += t(W / 2, yTxt + 36, "Ordem por vitórias, depois saldo de games", { size: 25, w: 500, anchor: "middle", fill: C.sub });
   } else {
-    s += t(W / 2, yTxt, "Ordem da classificação do grupo", { size: 26, w: 600, anchor: "middle" });
+    s += t(W / 2, yTxt, sc ? "Desempate: pontos, vitórias, sets pró, saldo de games" : "Ordem da classificação do grupo", { size: 26, w: 600, anchor: "middle" });
   }
 
   // 3. mata-mata
@@ -254,7 +282,7 @@ export function montarSvgInfografico(p: InfograficoParams, logoDataUrl?: string 
     for (let i = 0; i < primeira.length; i += 2) {
       const lado = [primeira[i], primeira[i + 1]].map((m) => {
         if (!m.jogo) return { txt: ord(m.x), feeder: null as string | null };
-        return { txt: reseed10 ? "Venc. oitavas" : `Venc. ${ord(m.x)}×${ord(m.y)}`, feeder: `${ord(m.x)} × ${ord(m.y)}` };
+        return { txt: reseed10 ? `Venc. ${nomeRodadaExtenso(tamanho)}` : `Venc. ${ord(m.x)}×${ord(m.y)}`, feeder: `${ord(m.x)} × ${ord(m.y)}` };
       });
       folha.push({ linhas: [lado[0].txt, lado[1].txt], feeders: [lado[0].feeder, lado[1].feeder], cy: 0 });
     }
@@ -369,8 +397,8 @@ export function montarSvgInfografico(p: InfograficoParams, logoDataUrl?: string 
 
   if (cruzamento) {
     if (p.porGrupo === 2) notas.push(`${part === "dupla" ? "Duplas" : "Atletas"} do mesmo grupo só se reencontram na final`);
-  } else if (reseed10) {
-    notas.push(`1º pega ${fem ? "a vencedora" : "o vencedor"} das oitavas de pior colocação; 2º, ${fem ? "a outra" : "o outro"}`);
+  } else if (reseed10 && primeira.filter((m) => m.jogo).length >= 2) {
+    notas.push(`1º pega ${fem ? "a vencedora" : "o vencedor"} das ${nomeRodadaExtenso(tamanho)} de pior colocação; 2º, ${fem ? "a outra" : "o outro"}`);
   } else if (T >= 4) {
     notas.push("1º e 2º só podem se cruzar na final");
   }

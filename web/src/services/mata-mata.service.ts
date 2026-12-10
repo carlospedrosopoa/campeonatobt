@@ -4,7 +4,7 @@ import { and, eq, inArray, not, or } from "drizzle-orm";
 import { montarConfrontosProximaFase, sortearChaveDireta } from "@/services/mata-mata-direto";
 import { categoriaConfigService } from "@/services/categoria-config.service";
 import { classificacaoCategoriaService } from "@/services/classificacao-categoria.service";
-import { escolherSemRepeticao, primeiraRodadaChave, quartasGrupos6Bye, quartasSeis } from "@/lib/cruzamento-sem-repeticao";
+import { escolherSemRepeticao, ordemSementesChave, primeiraRodadaChave, quartasGrupos6Bye, quartasSeis } from "@/lib/cruzamento-sem-repeticao";
 import { deveInvalidarCardPartida, excluirCardPartidaDoGcs } from "@/services/partida-card-cache.service";
 
 type Fase = "OITAVAS" | "QUARTAS" | "SEMI" | "FINAL" | "TERCEIRO_LUGAR";
@@ -84,6 +84,20 @@ function getNextPowerOfTwo(n: number): number {
     power *= 2;
   }
   return power;
+}
+
+/** Pares de uma lista ja ordenada por ranking, na ordem da chave (1x8, 4x5, 2x7, 3x6): jogos vizinhos formam o proximo confronto. */
+function parearPorRanking<T>(ordenados: T[]): { a: T; b: T }[] {
+  const n = ordenados.length;
+  if (n < 2 || (n & (n - 1)) !== 0) {
+    const pares: { a: T; b: T }[] = [];
+    for (let i = 0; i < n / 2; i++) pares.push({ a: ordenados[i], b: ordenados[n - 1 - i] });
+    return pares;
+  }
+  const ordem = ordemSementesChave(n);
+  const pares: { a: T; b: T }[] = [];
+  for (let i = 0; i < ordem.length; i += 2) pares.push({ a: ordenados[ordem[i] - 1], b: ordenados[ordem[i + 1] - 1] });
+  return pares;
 }
 
 function faseParaQuantidade(n: number): FaseProgressiva {
@@ -907,9 +921,7 @@ export class MataMataService {
 
         if (usarReseed) {
           equipesFaseAtual.sort((a, b) => (rank.get(a) ?? 999) - (rank.get(b) ?? 999));
-          for (let i = 0; i < equipesFaseAtual.length / 2; i++) {
-            pairings.push({ a: equipesFaseAtual[i], b: equipesFaseAtual[equipesFaseAtual.length - 1 - i] });
-          }
+          pairings.push(...parearPorRanking(equipesFaseAtual));
         } else {
           for (let i = 0; i < equipesFaseAtual.length; i += 2) {
             pairings.push({ a: equipesFaseAtual[i], b: equipesFaseAtual[i + 1] });
@@ -963,9 +975,7 @@ export class MataMataService {
 
       if (usarReseed) {
         equipesFaseAtual.sort((a, b) => (rank.get(a) ?? 999) - (rank.get(b) ?? 999));
-        for (let i = 0; i < equipesFaseAtual.length / 2; i++) {
-          pairings.push({ a: equipesFaseAtual[i], b: equipesFaseAtual[equipesFaseAtual.length - 1 - i] });
-        }
+        pairings.push(...parearPorRanking(equipesFaseAtual));
       } else {
         for (let i = 0; i < equipesFaseAtual.length; i += 2) {
           pairings.push({ a: equipesFaseAtual[i], b: equipesFaseAtual[i + 1] });
@@ -1561,23 +1571,15 @@ export class MataMataService {
         else if (tamanhoChave === 8) primeiraFase = "QUARTAS";
         else primeiraFase = "OITAVAS";
 
-        const pairings: { a: string; b: string }[] = [];
-        
-        // Monta os cruzamentos (standard bracket: 1 vs last, 2 vs second last, etc.)
-        for (let i = 0; i < tamanhoChave / 2; i++) {
-          const idx1 = i;
-          const idx2 = tamanhoChave - 1 - i;
-          
-          // Verifica se ambas as posições têm equipes (não são byes)
-          if (idx1 < total && idx2 < total) {
-            pairings.push({ a: seedIds[idx1], b: seedIds[idx2] });
-          }
-          // Se uma das posições for um bye (>= total), não cria jogo - a equipe passa direto
-        }
+        // cruzamentos na ordem da chave (1 e 2 so se cruzam na final); posicoes alem do total sao byes
+        const pairings = primeiraRodadaChave(seedIds, () => false).jogos;
 
         let partidasCriadas = 0;
-        for (const p of pairings) {
+        const baseCriacao = Date.now();
+        for (const [ordem, p] of pairings.entries()) {
           await db.insert(partidas).values({
+            // horario explicito guarda a ordem da chave
+            criadoEm: new Date(baseCriacao + ordem),
             torneioId: params.torneioId,
             categoriaId: params.categoriaId,
             grupoId: null,
