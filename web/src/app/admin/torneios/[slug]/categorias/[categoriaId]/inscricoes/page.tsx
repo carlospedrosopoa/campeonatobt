@@ -101,6 +101,7 @@ export default function AdminCategoriaInscricoesPage() {
   const [torneioTemplateInscricaoUrl, setTorneioTemplateInscricaoUrl] = useState<string | null>(null);
   const [torneioLayoutCards, setTorneioLayoutCards] = useState<string | null>(null);
   const [torneioSuperCampeonato, setTorneioSuperCampeonato] = useState(false);
+  const [torneioSuperFormato, setTorneioSuperFormato] = useState<"2_SET_SUPER_TIE" | "1_SET">("2_SET_SUPER_TIE");
   const [torneioCamisetaOpcoes, setTorneioCamisetaOpcoes] = useState<string[]>([]);
   const [tipoParticipacao, setTipoParticipacao] = useState<"DUPLAS" | "DUPLAS_SORTEADAS" | "SIMPLES">("DUPLAS");
   const [inscricoes, setInscricoes] = useState<Inscricao[]>([]);
@@ -213,6 +214,7 @@ export default function AdminCategoriaInscricoesPage() {
         const t = (await resTorneio.json().catch(() => null)) as any;
         if (t?.nome) setTorneioNome(String(t.nome));
         setTorneioSuperCampeonato(Boolean(t?.superCampeonato));
+        setTorneioSuperFormato(t?.superCampeonatoFormato === "1_SET" ? "1_SET" : "2_SET_SUPER_TIE");
         setTorneioCamisetaOpcoes(Array.isArray(t?.camisetaOpcoes) ? t.camisetaOpcoes.map((item: unknown) => String(item)) : []);
         setTorneioLayoutCards((t?.layoutCards as string | null | undefined) ?? null);
         setTorneioTemplateInscricaoUrl(
@@ -303,7 +305,6 @@ export default function AdminCategoriaInscricoesPage() {
     try {
       setErro(null);
       setGerandoInfografico(true);
-      if (torneioSuperCampeonato) throw new Error("O infográfico ainda não cobre o formato Super Campeonato.");
       const [resConfig, resClass] = await Promise.all([
         fetch(`/api/v1/torneios/${slug}/categorias/${categoriaId}/config`, { cache: "no-store" }),
         fetch(`/api/v1/torneios/${slug}/categorias/${categoriaId}/classificacao`, { cache: "no-store" }),
@@ -327,12 +328,21 @@ export default function AdminCategoriaInscricoesPage() {
         const extras = aprovadas % qtd;
         tamanhos = Array.from({ length: qtd }, (_, i) => base + (i < extras ? 1 : 0));
       }
-      const porGrupo = Number(config.classificacao?.porGrupo ?? 2);
-      const melhoresTerceiros = Number(config.classificacao?.melhoresTerceiros ?? 0);
-      const temMataMata =
-        formato === "GRUPOS" && config.fase2?.habilitada !== false && !(tamanhos.length === 1 && config.fase2?.temFinal === false);
+      // Super Campeonato: grupo unico e passam os N melhores (6 por padrao)
+      const superCamp = torneioSuperCampeonato;
+      if (superCamp) tamanhos = [tamanhos.reduce((a, b) => a + b, 0)];
+      const porGrupo = superCamp
+        ? Math.min(Number(config.mataMata?.quantidadeClassificados ?? 6), tamanhos[0])
+        : Number(config.classificacao?.porGrupo ?? 2);
+      const melhoresTerceiros = superCamp ? 0 : Number(config.classificacao?.melhoresTerceiros ?? 0);
+      const temMataMata = superCamp
+        ? config.fase2?.habilitada !== false
+        : formato === "GRUPOS" && config.fase2?.habilitada !== false && !(tamanhos.length === 1 && config.fase2?.temFinal === false);
       const totalClassificados = tamanhos.length * porGrupo + melhoresTerceiros;
-      if (temMataMata && !infograficoSuportaClassificados(totalClassificados)) {
+      if (superCamp && temMataMata && (totalClassificados < 4 || totalClassificados > 16)) {
+        throw new Error(`O infográfico do Super Campeonato cobre de 4 a 16 classificados (hoje: ${totalClassificados}).`);
+      }
+      if (!superCamp && temMataMata && !infograficoSuportaClassificados(totalClassificados)) {
         throw new Error(`${totalClassificados} classificados não fecham uma chave (2, 4, 6, 8, 10, 12 ou 16). Ajuste a configuração da categoria.`);
       }
       const dataLabel = categoria?.dataHorario
@@ -350,6 +360,7 @@ export default function AdminCategoriaInscricoesPage() {
         melhoresTerceiros,
         temMataMata,
         terceiroLugar: config.fase2?.disputaTerceiroLugar !== false,
+        superCampeonato: superCamp ? { formatoPontos: torneioSuperFormato } : null,
       });
     } catch (e: any) {
       setErro(e?.message || "Não foi possível gerar o infográfico");
