@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
-import { ArrowLeft, Banknote, Gamepad2, ImageIcon, Pencil, Plus, RefreshCw, Save, Settings, Trash2, Users, X } from "lucide-react";
+import { ArrowLeft, Banknote, Gamepad2, ImageIcon, Network, Pencil, Plus, RefreshCw, Save, Settings, Trash2, Users, X } from "lucide-react";
 import { CategoriaHeader } from "@/components/admin/categoria-header";
 import { DuplasSorteadasPainel } from "@/components/admin/duplas-sorteadas";
 import { gerarCardDuplasInscritasAdmin, gerarCardInscricaoAdmin } from "@/lib/match-card-client";
 import { NomeAtletaSobrenome, NomeEquipeComSobrenome, separarPrimeiroUltimoNome } from "@/lib/nome-atleta";
 import { ehEmailAvulso } from "@/lib/atleta-avulso";
+import { gerarInfograficoTorneio, infograficoSuportaClassificados } from "@/lib/infografico-torneio-client";
 
 type Categoria = {
   id: string;
@@ -113,6 +114,7 @@ export default function AdminCategoriaInscricoesPage() {
   const [salvando, setSalvando] = useState(false);
   const [sincronizandoFotos, setSincronizandoFotos] = useState(false);
   const [gerandoCardDivulgacao, setGerandoCardDivulgacao] = useState(false);
+  const [gerandoInfografico, setGerandoInfografico] = useState(false);
   const [excluindoId, setExcluindoId] = useState<string | null>(null);
   const [pagando, setPagando] = useState<Record<string, boolean>>({});
 
@@ -293,6 +295,66 @@ export default function AdminCategoriaInscricoesPage() {
       }
     } catch (e: any) {
       setErro(e?.message || "Não foi possível gerar o card da inscrição");
+    }
+  }
+
+  // infografico do andamento: grupos -> classificacao geral -> mata-mata, a partir da configuracao da categoria
+  async function gerarInfografico() {
+    try {
+      setErro(null);
+      setGerandoInfografico(true);
+      if (torneioSuperCampeonato) throw new Error("O infográfico ainda não cobre o formato Super Campeonato.");
+      const [resConfig, resClass] = await Promise.all([
+        fetch(`/api/v1/torneios/${slug}/categorias/${categoriaId}/config`, { cache: "no-store" }),
+        fetch(`/api/v1/torneios/${slug}/categorias/${categoriaId}/classificacao`, { cache: "no-store" }),
+      ]);
+      const config = (await resConfig.json().catch(() => null)) as any;
+      if (!resConfig.ok || !config) throw new Error("Não foi possível carregar a configuração da categoria");
+      const formato = config.formato ?? "GRUPOS";
+      if (formato !== "GRUPOS" && formato !== "LIGA") throw new Error("O infográfico está disponível para categorias com grupos ou liga.");
+
+      // grupos ja sorteados valem; senao, a divisao esperada pela configuracao
+      const classificacao = resClass.ok ? ((await resClass.json().catch(() => null)) as any[] | null) : null;
+      const aprovadas = inscricoes.filter((i) => i.status === "APROVADA").length;
+      let tamanhos: number[] = Array.isArray(classificacao)
+        ? classificacao.map((g) => (Array.isArray(g?.equipes) ? g.equipes.length : 0)).filter((n) => n > 0)
+        : [];
+      if (tamanhos.length === 0) {
+        if (aprovadas < 2) throw new Error("São necessárias ao menos 2 inscrições aprovadas para montar o infográfico.");
+        const qtdManual = config.grupos?.modo === "MANUAL" ? Number(config.grupos?.quantidade) || 0 : 0;
+        const qtd = formato === "LIGA" ? 1 : qtdManual > 0 ? qtdManual : Math.max(1, Math.ceil(aprovadas / (config.grupos?.tamanhoAlvo ?? 4)));
+        const base = Math.floor(aprovadas / qtd);
+        const extras = aprovadas % qtd;
+        tamanhos = Array.from({ length: qtd }, (_, i) => base + (i < extras ? 1 : 0));
+      }
+      const porGrupo = Number(config.classificacao?.porGrupo ?? 2);
+      const melhoresTerceiros = Number(config.classificacao?.melhoresTerceiros ?? 0);
+      const temMataMata =
+        formato === "GRUPOS" && config.fase2?.habilitada !== false && !(tamanhos.length === 1 && config.fase2?.temFinal === false);
+      const totalClassificados = tamanhos.length * porGrupo + melhoresTerceiros;
+      if (temMataMata && !infograficoSuportaClassificados(totalClassificados)) {
+        throw new Error(`${totalClassificados} classificados não fecham uma chave (2, 4, 6, 8, 10, 12 ou 16). Ajuste a configuração da categoria.`);
+      }
+      const dataLabel = categoria?.dataHorario
+        ? new Date(categoria.dataHorario).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" })
+        : null;
+      await gerarInfograficoTorneio({
+        torneioNome: torneioNome || "Torneio",
+        categoriaNome: categoria?.nome || "Categoria",
+        dataLabel,
+        feminino: categoria?.genero === "FEMININO",
+        participante: config.tipoParticipacao === "SIMPLES" ? "atleta" : "dupla",
+        totalParticipantes: tamanhos.reduce((a, b) => a + b, 0),
+        tamanhosGrupos: tamanhos,
+        porGrupo,
+        melhoresTerceiros,
+        temMataMata,
+        terceiroLugar: config.fase2?.disputaTerceiroLugar !== false,
+      });
+    } catch (e: any) {
+      setErro(e?.message || "Não foi possível gerar o infográfico");
+    } finally {
+      setGerandoInfografico(false);
     }
   }
 
@@ -748,6 +810,18 @@ export default function AdminCategoriaInscricoesPage() {
               >
                 <ImageIcon className="h-4 w-4" />
                 {gerandoCardDivulgacao ? "Gerando card..." : "Card dos inscritos"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void gerarInfografico()}
+                disabled={gerandoInfografico}
+                title="Imagem com o andamento do torneio: grupos, classificação e mata-mata"
+                className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium ${
+                  gerandoInfografico ? "bg-slate-300 text-slate-600 cursor-not-allowed" : "bg-[#0d1b3e] text-white hover:bg-[#15244a]"
+                }`}
+              >
+                <Network className="h-4 w-4" />
+                {gerandoInfografico ? "Gerando..." : "Infográfico"}
               </button>
               <button
                 type="button"
