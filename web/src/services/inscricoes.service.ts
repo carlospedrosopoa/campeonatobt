@@ -1125,6 +1125,29 @@ export class InscricoesService {
             eq(partidas.equipeBId, antigaEquipeId)
           )
         );
+      // jogos ja encerrados: o vencedor tambem passa para a equipe nova (senao a vitoria some da classificacao)
+      await db
+        .update(partidas)
+        .set({ vencedorId: novaEquipeId })
+        .where(
+          and(
+            eq(partidas.torneioId, ins.torneioId),
+            eq(partidas.categoriaId, ins.categoriaId),
+            eq(partidas.vencedorId, antigaEquipeId)
+          )
+        );
+      await db
+        .update(placarSubmissoes)
+        .set({ vencedorId: novaEquipeId })
+        .where(
+          and(
+            eq(placarSubmissoes.vencedorId, antigaEquipeId),
+            inArray(
+              placarSubmissoes.partidaId,
+              db.select({ id: partidas.id }).from(partidas).where(eq(partidas.categoriaId, ins.categoriaId))
+            )
+          )
+        );
       await db
         .update(grupoEquipes)
         .set({ equipeId: novaEquipeId })
