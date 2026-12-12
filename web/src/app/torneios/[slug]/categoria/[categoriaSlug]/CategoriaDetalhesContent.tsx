@@ -53,6 +53,24 @@ type ClassificacaoGrupo = {
   }[];
 };
 
+type ClassificacaoGeral = {
+  total: number;
+  diretoProximaFase: number;
+  jogosGruposPendentes: number;
+  equipes: {
+    posicao: number;
+    equipeId: string;
+    equipeNome: string;
+    grupoNome: string;
+    posicaoNoGrupo: number | null;
+    vitorias: number;
+    saldoGames: number;
+    gamesPro: number;
+    jogos: number;
+    empateTecnico: boolean;
+  }[];
+};
+
 type Partida = {
   id: string;
   fase: string;
@@ -190,6 +208,78 @@ function LinhaDupla({
   );
 }
 
+function ClassificacaoGeralTabela({ dados }: { dados: ClassificacaoGeral }) {
+  const temEmpate = dados.equipes.some((e) => e.empateTecnico);
+  return (
+    <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div className="bg-gradient-to-r from-slate-50 to-white px-4 py-3 border-b border-slate-100">
+        <div className="font-bold text-slate-800">Classificação geral</div>
+        <div className="text-xs text-slate-500">
+          {dados.total} classificadas · ordem por vitórias, depois saldo de games
+          {dados.jogosGruposPendentes > 0 ? ` · parcial: faltam ${dados.jogosGruposPendentes} jogos da fase de grupos` : ""}
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-slate-500 border-b border-slate-100">
+            <tr>
+              <th className="px-4 py-3 text-left font-medium w-full">Equipe</th>
+              <th className="px-2 py-3 text-center font-medium" title="Jogos">J</th>
+              <th className="px-2 py-3 text-center font-medium" title="Vitórias">V</th>
+              <th className="px-2 py-3 text-center font-medium" title="Saldo de Games">SG</th>
+              <th className="px-2 py-3 text-center font-medium" title="Games Pró">GP</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {dados.equipes.map((e) => {
+              const direto = e.posicao <= dados.diretoProximaFase;
+              return (
+                <tr key={e.equipeId} className={direto ? "bg-amber-50/60" : "hover:bg-slate-50/70"}>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-7 h-7 shrink-0 inline-flex items-center justify-center rounded-full text-[11px] font-bold ${
+                          direto ? "bg-amber-400 text-amber-950" : "bg-emerald-100 text-emerald-700"
+                        }`}
+                      >
+                        {e.posicao}º
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-medium text-slate-900">
+                          {e.equipeNome}
+                          {e.empateTecnico ? <span className="ml-1 text-amber-600" title="Empate técnico">*</span> : null}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {e.posicaoNoGrupo ? `${e.posicaoNoGrupo}º do ${e.grupoNome}` : `Melhor terceiro · ${e.grupoNome}`}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-2 py-3 text-center text-slate-600">{e.jogos}</td>
+                  <td className="px-2 py-3 text-center font-semibold text-slate-900">{e.vitorias}</td>
+                  <td className="px-2 py-3 text-center text-slate-600">{e.saldoGames}</td>
+                  <td className="px-2 py-3 text-center text-slate-600">{e.gamesPro}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {dados.diretoProximaFase > 0 || temEmpate ? (
+        <div className="space-y-1 border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
+          {dados.diretoProximaFase > 0 ? (
+            <div>
+              <span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-amber-400 align-middle" />
+              As {dados.diretoProximaFase} melhores passam direto para a rodada seguinte do mata-mata.
+            </div>
+          ) : null}
+          {temEmpate ? <div>* Empate técnico: a ordem entre essas equipes é definida pela organização.</div> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function JogoPublico({ partida: p, numero, onCard, onConfronto }: { partida: Partida; numero: number; onCard: () => void; onConfronto: () => void }) {
   const encerrado = jogoEncerrado(p);
   const sets = Array.isArray(p.detalhesPlacar) ? (p.detalhesPlacar as { a: number; b: number; tiebreak?: boolean; tbA?: number; tbB?: number }[]) : [];
@@ -296,6 +386,8 @@ export default function CategoriaDetalhesContent({ torneio, categoria }: Props) 
   
   const [inscritos, setInscritos] = useState<Inscrito[]>([]);
   const [classificacao, setClassificacao] = useState<ClassificacaoGrupo[]>([]);
+  const [classificacaoGeral, setClassificacaoGeral] = useState<ClassificacaoGeral | null>(null);
+  const [visaoClassificacao, setVisaoClassificacao] = useState<"grupos" | "geral">("grupos");
   const [partidas, setPartidas] = useState<Partida[]>([]);
   const [fasesDisponiveis, setFasesDisponiveis] = useState<string[]>(["GRUPOS"]);
   
@@ -351,9 +443,14 @@ export default function CategoriaDetalhesContent({ torneio, categoria }: Props) 
   async function carregarClassificacao() {
     setLoading(true);
     try {
-      const res = await fetch(`/api/public/torneios/${torneio.slug}/categorias/${categoria.id}/classificacao`);
+      const [res, resGeral] = await Promise.all([
+        fetch(`/api/public/torneios/${torneio.slug}/categorias/${categoria.id}/classificacao`),
+        fetch(`/api/public/torneios/${torneio.slug}/categorias/${categoria.id}/classificacao-geral`).catch(() => null),
+      ]);
       const data = await res.json();
       setClassificacao(Array.isArray(data) ? data : []);
+      const geral = resGeral && resGeral.ok ? await resGeral.json().catch(() => null) : null;
+      setClassificacaoGeral(geral && Array.isArray(geral.equipes) && geral.equipes.length > 0 ? geral : null);
     } catch (e) {
       console.error(e);
     } finally {
@@ -485,6 +582,30 @@ export default function CategoriaDetalhesContent({ torneio, categoria }: Props) 
                   Classificação não disponível.
                 </div>
               ) : (
+                <>
+                {classificacaoGeral ? (
+                  <div className="flex w-fit gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+                    {(
+                      [
+                        ["grupos", "Por grupo"],
+                        ["geral", "Classificação geral"],
+                      ] as const
+                    ).map(([valor, rotulo]) => (
+                      <button
+                        key={valor}
+                        onClick={() => setVisaoClassificacao(valor)}
+                        className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+                          visaoClassificacao === valor ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+                        }`}
+                      >
+                        {rotulo}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {classificacaoGeral && visaoClassificacao === "geral" ? (
+                  <ClassificacaoGeralTabela dados={classificacaoGeral} />
+                ) : (
                 classificacao.map((grupo) => (
                   <div key={grupo.grupoId} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                     <div className="bg-gradient-to-r from-slate-50 to-white px-4 py-3 border-b border-slate-100 flex items-center justify-between">
@@ -534,6 +655,8 @@ export default function CategoriaDetalhesContent({ torneio, categoria }: Props) 
                     </div>
                   </div>
                 ))
+                )}
+                </>
               )}
             </div>
           )}

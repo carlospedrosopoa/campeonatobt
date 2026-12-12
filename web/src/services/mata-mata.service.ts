@@ -315,6 +315,8 @@ export class MataMataService {
     qualificados: QualifiedSeed[];
     superCampeonato: boolean;
     manualTieBreaks?: Record<string, string[]>;
+    /** so consulta: devolve os empates pendentes em vez de lancar erro */
+    tolerarEmpate?: boolean;
   }) {
     const qualificadosPorRank = new Map<number, QualifiedSeed[]>();
     for (const item of params.qualificados) {
@@ -338,7 +340,7 @@ export class MataMataService {
       unresolved.push(...result.unresolved);
     }
 
-    if (unresolved.length > 0) {
+    if (unresolved.length > 0 && !params.tolerarEmpate) {
       throw new ManualTieBreakRequiredError(unresolved);
     }
 
@@ -358,7 +360,7 @@ export class MataMataService {
       return a.equipeId.localeCompare(b.equipeId);
     });
 
-    return { orderedByRank, orderedSeeds };
+    return { orderedByRank, orderedSeeds, unresolved };
   }
 
   private async isSuperCampeonato(params: { categoriaId: string }) {
@@ -587,7 +589,7 @@ export class MataMataService {
     return { faseCriada: null as FaseProgressiva | null, faseAtualizada: null as FaseProgressiva | null, partidasCriadas: 0, partidasAtualizadas: 0 };
   }
 
-  private async calcularSeeds(params: { categoriaId: string; manualTieBreaks?: Record<string, string[]> }) {
+  private async calcularSeeds(params: { categoriaId: string; manualTieBreaks?: Record<string, string[]>; tolerarEmpate?: boolean }) {
     const config = await categoriaConfigService.obterOuDefault(params.categoriaId);
     if (config.formato !== "GRUPOS") throw new Error("Formato da categoria não é GRUPOS");
     if (config.fase2?.habilitada === false) throw new Error("Fase 2 desabilitada");
@@ -637,6 +639,7 @@ export class MataMataService {
       }
     }
 
+    const empatesPendentes: ManualTieBreakGroup[] = [];
     if (melhoresTerceiros > 0) {
       const restantes: any[] = [];
       for (const g of grupos) {
@@ -665,7 +668,8 @@ export class MataMataService {
         normalizarPorAproveitamento: true,
       });
       if (terceirosOrdenados.unresolved.length > 0) {
-        throw new ManualTieBreakRequiredError(terceirosOrdenados.unresolved);
+        if (!params.tolerarEmpate) throw new ManualTieBreakRequiredError(terceirosOrdenados.unresolved);
+        empatesPendentes.push(...terceirosOrdenados.unresolved);
       }
       for (const e of terceirosOrdenados.ordered.slice(0, melhoresTerceiros)) qualificados.push(e);
     }
@@ -674,7 +678,9 @@ export class MataMataService {
       qualificados,
       superCampeonato,
       manualTieBreaks: params.manualTieBreaks,
+      tolerarEmpate: params.tolerarEmpate,
     });
+    empatesPendentes.push(...resolvido.unresolved);
 
     return {
       config,
@@ -683,6 +689,53 @@ export class MataMataService {
       superCampeonato,
       seeds: resolvido.orderedSeeds.map((s) => s.equipeId),
       orderedByRank: resolvido.orderedByRank,
+      empatesPendentes,
+    };
+  }
+
+  /**
+   * Classificacao geral dos classificados da fase de grupos, na mesma ordem de sementes usada para gerar o mata-mata.
+   * So consulta (pagina publica): empate tecnico ainda sem ordem manual volta marcado em vez de lancar erro.
+   */
+  async classificacaoGeral(params: { torneioId: string; categoriaId: string }) {
+    const config = await categoriaConfigService.obterOuDefault(params.categoriaId);
+    if (config.formato !== "GRUPOS" || config.fase2?.habilitada === false) return null;
+    if (await this.isSuperCampeonato({ categoriaId: params.categoriaId })) return null;
+    const { grupos, qualificados, seeds, empatesPendentes = [] } = await this.calcularSeeds({ categoriaId: params.categoriaId, tolerarEmpate: true });
+    if (grupos.length < 2 || seeds.length === 0) return null;
+
+    const jogosGrupos = await db
+      .select({ status: partidas.status })
+      .from(partidas)
+      .where(and(eq(partidas.torneioId, params.torneioId), eq(partidas.categoriaId, params.categoriaId), eq(partidas.fase, "GRUPOS")));
+    const pendentes = jogosGrupos.filter((j) => j.status !== "FINALIZADA" && j.status !== "WO" && j.status !== "CANCELADA").length;
+
+    const porId = new Map(qualificados.map((q) => [q.equipeId, q as QualifiedSeed & { equipeNome?: string; grupoNome?: string }] as const));
+    const empatadas = new Set(empatesPendentes.flatMap((g) => g.items.map((i) => i.equipeId)));
+    const total = seeds.length;
+    const tamanhoChave = getNextPowerOfTwo(total);
+    // chave incompleta (ex.: 12 classificados numa chave de 16): as melhores passam direto para a rodada seguinte
+    const diretoProximaFase = total === tamanhoChave ? 0 : tamanhoChave - total;
+
+    return {
+      total,
+      diretoProximaFase,
+      jogosGruposPendentes: pendentes,
+      equipes: seeds.map((id, idx) => {
+        const q = porId.get(id);
+        return {
+          posicao: idx + 1,
+          equipeId: id,
+          equipeNome: q?.equipeNome ?? "",
+          grupoNome: q?.grupoNome ?? "",
+          posicaoNoGrupo: !q || q.rankGrupo === 999 ? null : q.rankGrupo,
+          vitorias: q?.vitorias ?? 0,
+          saldoGames: q?.saldoGames ?? 0,
+          gamesPro: q?.gamesPro ?? 0,
+          jogos: q?.jogosJogados ?? 0,
+          empateTecnico: empatadas.has(id),
+        };
+      }),
     };
   }
 
