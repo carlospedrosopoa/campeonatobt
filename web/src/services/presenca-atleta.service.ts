@@ -75,48 +75,116 @@ async function presencaDoAtleta(usuarioId: string, torneioId: string, data: stri
 }
 
 export class PresencaAtletaService {
-  /** Torneios em que o atleta joga hoje, com janela de check-in, presenca e parceiros. */
+  /**
+   * Torneios em que o atleta joga hoje, com janela de check-in, presenca e parceiros.
+   * Super Campeonato: vale o dia de cada jogo (rodadas espalhadas no calendario).
+   * Demais torneios: vale o dia da categoria (ou o periodo do torneio, se a categoria nao tem data),
+   * mesmo que os jogos ainda nao tenham horario.
+   */
   async status(usuarioId: string, agora = new Date()) {
     const hoje = dataSP(agora);
     const equipeIds = await equipesDoAtleta(usuarioId);
     if (equipeIds.length === 0) return { data: hoje, torneios: [] };
 
-    const jogos = await db
-      .select({
-        id: partidas.id,
-        torneioId: partidas.torneioId,
-        torneioNome: torneios.nome,
-        torneioSlug: torneios.slug,
-        checkinModo: torneios.checkinModo,
-        categoriaNome: categorias.nome,
-        dataHorario: partidas.dataHorario,
-        quadra: partidas.quadra,
-        status: partidas.status,
-      })
-      .from(partidas)
-      .innerJoin(torneios, eq(torneios.id, partidas.torneioId))
-      .innerJoin(categorias, eq(categorias.id, partidas.categoriaId))
-      .where(and(or(inArray(partidas.equipeAId, equipeIds), inArray(partidas.equipeBId, equipeIds)), ne(partidas.status, "CANCELADA")));
+    const [jogos, inscritas] = await Promise.all([
+      db
+        .select({
+          id: partidas.id,
+          torneioId: partidas.torneioId,
+          categoriaId: partidas.categoriaId,
+          torneioNome: torneios.nome,
+          torneioSlug: torneios.slug,
+          checkinModo: torneios.checkinModo,
+          superCampeonato: torneios.superCampeonato,
+          categoriaNome: categorias.nome,
+          dataHorario: partidas.dataHorario,
+          quadra: partidas.quadra,
+          status: partidas.status,
+        })
+        .from(partidas)
+        .innerJoin(torneios, eq(torneios.id, partidas.torneioId))
+        .innerJoin(categorias, eq(categorias.id, partidas.categoriaId))
+        .where(and(or(inArray(partidas.equipeAId, equipeIds), inArray(partidas.equipeBId, equipeIds)), ne(partidas.status, "CANCELADA"))),
+      db
+        .select({
+          torneioId: torneios.id,
+          torneioNome: torneios.nome,
+          torneioSlug: torneios.slug,
+          checkinModo: torneios.checkinModo,
+          dataInicio: torneios.dataInicio,
+          dataFim: torneios.dataFim,
+          categoriaId: categorias.id,
+          categoriaDataHorario: categorias.dataHorario,
+        })
+        .from(inscricoes)
+        .innerJoin(torneios, eq(torneios.id, inscricoes.torneioId))
+        .innerJoin(categorias, eq(categorias.id, inscricoes.categoriaId))
+        .where(
+          and(
+            inArray(inscricoes.equipeId, equipeIds),
+            eq(inscricoes.status, "APROVADA"),
+            eq(torneios.superCampeonato, false),
+            inArray(torneios.status, ["ABERTO", "EM_ANDAMENTO"])
+          )
+        ),
+    ]);
 
-    const doDia = jogos.filter((j) => j.dataHorario && dataSP(j.dataHorario) === hoje);
-    const porTorneio = new Map<string, typeof doDia>();
-    for (const j of doDia) porTorneio.set(j.torneioId, [...(porTorneio.get(j.torneioId) ?? []), j]);
+    type Info = {
+      torneio: { id: string; nome: string; slug: string; checkinModo: string };
+      porDiaDaCategoria: boolean;
+      horarios: number[];
+      jogos: typeof jogos;
+    };
+    const porTorneio = new Map<string, Info>();
+    const pegar = (t: { id: string; nome: string; slug: string; checkinModo: string }, porCategoria: boolean) => {
+      let info = porTorneio.get(t.id);
+      if (!info) {
+        info = { torneio: t, porDiaDaCategoria: porCategoria, horarios: [], jogos: [] };
+        porTorneio.set(t.id, info);
+      }
+      return info;
+    };
 
+    // torneios comuns: a categoria joga hoje
+    const categoriasHoje = new Set<string>();
+    for (const i of inscritas) {
+      const diaCat = i.categoriaDataHorario ? dataSP(i.categoriaDataHorario) : null;
+      const ehHoje = diaCat ? diaCat === hoje : String(i.dataInicio) <= hoje && hoje <= String(i.dataFim);
+      if (!ehHoje) continue;
+      categoriasHoje.add(i.categoriaId);
+      const info = pegar({ id: i.torneioId, nome: i.torneioNome, slug: i.torneioSlug, checkinModo: i.checkinModo }, true);
+      if (i.categoriaDataHorario) info.horarios.push(new Date(i.categoriaDataHorario).getTime());
+    }
+
+    for (const j of jogos) {
+      const deHoje = j.dataHorario && dataSP(j.dataHorario) === hoje;
+      const daCategoriaDeHoje = !j.superCampeonato && categoriasHoje.has(j.categoriaId) && !j.dataHorario;
+      if (!deHoje && !daCategoriaDeHoje) continue;
+      const info = pegar({ id: j.torneioId, nome: j.torneioNome, slug: j.torneioSlug, checkinModo: j.checkinModo }, !j.superCampeonato);
+      info.jogos.push(j);
+      if (j.dataHorario) info.horarios.push(new Date(j.dataHorario).getTime());
+    }
+
+    const inicioDoDia = new Date(`${hoje}T00:00:00-03:00`).getTime();
+    const fimDoDia = new Date(`${hoje}T23:59:59-03:00`).getTime();
     const resultado = [];
-    for (const [torneioId, lista] of porTorneio) {
-      const ordenados = lista.slice().sort((a, b) => new Date(a.dataHorario!).getTime() - new Date(b.dataHorario!).getTime());
-      const primeiro = new Date(ordenados[0].dataHorario!).getTime();
-      const ultimo = new Date(ordenados[ordenados.length - 1].dataHorario!).getTime();
-      const abre = new Date(primeiro - ANTES_MS);
-      const fecha = new Date(ultimo + DEPOIS_MS);
-      const proximo = ordenados.find((j) => j.status === "AGENDADA" || j.status === "EM_ANDAMENTO") ?? null;
+    for (const [torneioId, info] of porTorneio) {
+      const comHorario = info.jogos
+        .filter((j) => j.dataHorario)
+        .sort((a, b) => new Date(a.dataHorario!).getTime() - new Date(b.dataHorario!).getTime());
+      const primeiro = info.horarios.length ? Math.min(...info.horarios) : null;
+      const ultimo = info.horarios.length ? Math.max(...info.horarios) : null;
+      // dia da categoria: abre 2h antes do inicio (ou no comeco do dia) e vai ate o fim do dia
+      const abre = new Date(primeiro !== null ? Math.max(inicioDoDia, primeiro - ANTES_MS) : inicioDoDia);
+      const fecha = new Date(info.porDiaDaCategoria ? Math.max(fimDoDia, (ultimo ?? 0) + DEPOIS_MS) : (ultimo ?? fimDoDia) + DEPOIS_MS);
+      const proximo = comHorario.find((j) => j.status === "AGENDADA" || j.status === "EM_ANDAMENTO") ?? null;
       const [presenca, parceiros] = await Promise.all([
         presencaDoAtleta(usuarioId, torneioId, hoje),
         parceirosNoTorneio(usuarioId, torneioId, hoje),
       ]);
-      const modo = lista[0].checkinModo;
+      const modo = info.torneio.checkinModo;
       resultado.push({
-        torneio: { id: torneioId, nome: lista[0].torneioNome, slug: lista[0].torneioSlug, checkinModo: modo },
+        torneio: info.torneio,
         presente: Boolean(presenca),
         presenca,
         janela: { abre: abre.toISOString(), fecha: fecha.toISOString(), aberta: agora >= abre && agora <= fecha },
@@ -125,7 +193,7 @@ export class PresencaAtletaService {
         proximoJogo: proximo
           ? { id: proximo.id, dataHorario: new Date(proximo.dataHorario!).toISOString(), categoriaNome: proximo.categoriaNome, quadra: proximo.quadra }
           : null,
-        jogosHoje: ordenados.length,
+        jogosHoje: info.jogos.length,
         parceiros,
       });
     }
