@@ -131,6 +131,7 @@ function ordemFaseDecisiva(fase?: string | null) {
 }
 
 const REGRA_JOGO_VOLEI_PRAIA = "VOLEI_3_21";
+const REGRAS_VOLEI_PRAIA = ["VOLEI_3_21", "VOLEI_1_21"];
 
 function normalizarTexto(value?: string | null) {
   return (value ?? "")
@@ -146,6 +147,7 @@ function isEsporteVoleiPraia(esporteNome?: string | null) {
 
 function getRegraJogoValue(regras?: CategoriaConfig["regrasPartida"]) {
   if (isRegrasVoleiSets(regras)) {
+    if (regras.melhorDe === 1) return "VOLEI_1_21";
     if (regras.melhorDe === 5) return "VOLEI_5_25";
     if (regras.pontosPorSet === 21) return "VOLEI_3_21";
     return "VOLEI_3_25";
@@ -166,6 +168,15 @@ function buildRegrasPartidaPreset(valor: string): RegrasPartidaConfig {
       melhorDe: 5,
       pontosPorSet: 25,
       tieBreakDecisivo: { habilitado: true, ate: 15, diffMin: 2 },
+      diffMin: 2,
+    };
+  }
+  if (valor === "VOLEI_1_21") {
+    return {
+      tipo: "VOLEI_SETS",
+      melhorDe: 1,
+      pontosPorSet: 21,
+      tieBreakDecisivo: { habilitado: false, ate: 15, diffMin: 2 },
       diffMin: 2,
     };
   }
@@ -318,13 +329,13 @@ export default function AdminCategoriaJogosSuperPage() {
 
   const ehVoleiPraia = useMemo(() => isEsporteVoleiPraia(torneioEsporteNome), [torneioEsporteNome]);
   const regraJogoSelecionada = useMemo(
-    () => (ehVoleiPraia ? REGRA_JOGO_VOLEI_PRAIA : getRegraJogoValue(config?.regrasPartida)),
+    () => (ehVoleiPraia && !REGRAS_VOLEI_PRAIA.includes(getRegraJogoValue(config?.regrasPartida)) ? REGRA_JOGO_VOLEI_PRAIA : getRegraJogoValue(config?.regrasPartida)),
     [ehVoleiPraia, config]
   );
 
   useEffect(() => {
     if (!ehVoleiPraia || !config) return;
-    if (getRegraJogoValue(config.regrasPartida) === REGRA_JOGO_VOLEI_PRAIA) return;
+    if (REGRAS_VOLEI_PRAIA.includes(getRegraJogoValue(config.regrasPartida))) return;
     setConfig((prev) => (prev ? { ...prev, regrasPartida: buildRegrasPartidaPreset(REGRA_JOGO_VOLEI_PRAIA) } : prev));
   }, [ehVoleiPraia, config]);
 
@@ -1583,7 +1594,10 @@ export default function AdminCategoriaJogosSuperPage() {
                 className="w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-400 shadow-sm"
               >
                 {ehVoleiPraia ? (
-                  <option value={REGRA_JOGO_VOLEI_PRAIA}>Vôlei de praia: 2 sets até 21 + 3º set até 15</option>
+                  <>
+                    <option value={REGRA_JOGO_VOLEI_PRAIA}>Vôlei de praia: 2 sets até 21 + 3º set até 15</option>
+                    <option value="VOLEI_1_21">Vôlei de praia: 1 set até 21</option>
+                  </>
                 ) : (
                   <>
                     <option value="1SET_6_TB">1 set até 6 (tie no 6x6)</option>
@@ -1591,6 +1605,7 @@ export default function AdminCategoriaJogosSuperPage() {
                     <option value="1SET_5_SEM_TB">1 set até 5 sem tie-break</option>
                     <option value="2SETS_SUPER10">2 sets até 6 + super tie (até 10)</option>
                     <option value="2SETS_4_TB3x3_SUPER10">2 sets até 4 (tie no 3x3) + super tie até 10</option>
+                    <option value="VOLEI_1_21">Vôlei 1 set até 21</option>
                     <option value="VOLEI_3_21">Vôlei melhor de 3 até 21</option>
                     <option value="VOLEI_3_25">Vôlei melhor de 3 até 25</option>
                     <option value="VOLEI_5_25">Vôlei melhor de 5 até 25</option>

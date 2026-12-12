@@ -150,10 +150,12 @@ function normalizeConfig(input: any): CategoriaConfigV1 {
     if (typeof value !== "object" || value === null) return null;
     const regrasInput = value as Record<string, unknown>;
     if (regrasInput["tipo"] === "VOLEI_SETS") {
-      const melhorDe: 3 | 5 = (regrasInput["melhorDe"] as number) === 5 ? 5 : 3;
+      const melhorDeRaw = regrasInput["melhorDe"] as number;
+      const melhorDe: 1 | 3 | 5 = melhorDeRaw === 5 ? 5 : melhorDeRaw === 1 ? 1 : 3;
       const pontosPorSet: 21 | 25 = (regrasInput["pontosPorSet"] as number) === 21 ? 21 : 25;
       const tieBreakDecisivoRaw = regrasInput["tieBreakDecisivo"] as Record<string, unknown> | undefined;
-      const tieBreakHabilitado = tieBreakDecisivoRaw?.["habilitado"] !== false;
+      // set unico nao tem tie-break decisivo
+      const tieBreakHabilitado = melhorDe !== 1 && tieBreakDecisivoRaw?.["habilitado"] !== false;
       const tieBreakAte: 15 = 15;
       const tieBreakDiff: 2 = 2;
       const diffMin: 2 = 2;

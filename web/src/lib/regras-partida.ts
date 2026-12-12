@@ -34,7 +34,8 @@ export type RegrasPartidaSets = {
 
 export type RegrasPartidaVoleiSets = {
   tipo: "VOLEI_SETS";
-  melhorDe: 3 | 5;
+  /** 1 = set unico (sem tie-break decisivo) */
+  melhorDe: 1 | 3 | 5;
   pontosPorSet: 21 | 25;
   tieBreakDecisivo?: { habilitado: boolean; ate: 15; diffMin: 2 };
   diffMin: 2;
@@ -365,7 +366,7 @@ export function calcularResultadoVoleiSets(params: {
 }): ResultadoPartidaCalculado {
   const regras = params.regras;
   const detalhes = normalizarDetalhesPlacar(params.detalhesPlacar);
-  const setsNeeded = regras.melhorDe === 5 ? 3 : 2;
+  const setsNeeded = regras.melhorDe === 5 ? 3 : regras.melhorDe === 3 ? 2 : 1;
   const maxSets = regras.melhorDe;
 
   if (detalhes.length === 0) throw new Error("Informe o placar por set");
@@ -378,7 +379,7 @@ export function calcularResultadoVoleiSets(params: {
   for (let i = 0; i < detalhes.length; i++) {
     const s = detalhes[i];
     const setIndex = i + 1;
-    const isTieBreakDecisivo = Boolean(regras.tieBreakDecisivo?.habilitado) && setIndex === maxSets;
+    const isTieBreakDecisivo = maxSets > 1 && Boolean(regras.tieBreakDecisivo?.habilitado) && setIndex === maxSets;
     const alvo = isTieBreakDecisivo ? regras.tieBreakDecisivo?.ate ?? 15 : regras.pontosPorSet;
     const diffMin = isTieBreakDecisivo ? regras.tieBreakDecisivo?.diffMin ?? 2 : regras.diffMin;
     const winner = Math.max(s.a, s.b);
