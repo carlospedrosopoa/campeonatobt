@@ -168,6 +168,7 @@ function calcularTamanhosEsperados(totalEquipes: number, qtdGrupos: number) {
 }
 
 const REGRA_JOGO_VOLEI_PRAIA = "VOLEI_3_21";
+const REGRAS_VOLEI_PRAIA = ["VOLEI_3_21", "VOLEI_1_21"];
 
 function normalizarTexto(value?: string | null) {
   return (value ?? "")
@@ -326,6 +327,7 @@ export default function AdminCategoriaJogosPage() {
 
   function getRegraJogoValue(regras?: CategoriaConfig["regrasPartida"]) {
     if (isRegrasVoleiSets(regras)) {
+      if (regras.melhorDe === 1) return "VOLEI_1_21";
       if (regras.melhorDe === 5) return "VOLEI_5_25";
       if (regras.pontosPorSet === 21) return "VOLEI_3_21";
       return "VOLEI_3_25";
@@ -349,6 +351,15 @@ export default function AdminCategoriaJogosPage() {
         melhorDe: 5,
         pontosPorSet: 25,
         tieBreakDecisivo: { habilitado: true, ate: 15, diffMin: 2 },
+        diffMin: 2,
+      };
+    }
+    if (valor === "VOLEI_1_21") {
+      return {
+        tipo: "VOLEI_SETS",
+        melhorDe: 1,
+        pontosPorSet: 21,
+        tieBreakDecisivo: { habilitado: false, ate: 15, diffMin: 2 },
         diffMin: 2,
       };
     }
@@ -444,7 +455,7 @@ export default function AdminCategoriaJogosPage() {
 
   const ehVoleiPraia = useMemo(() => isEsporteVoleiPraia(torneioEsporteNome), [torneioEsporteNome]);
   const regraJogoSelecionada = useMemo(
-    () => (ehVoleiPraia ? REGRA_JOGO_VOLEI_PRAIA : getRegraJogoValue(config?.regrasPartida)),
+    () => (ehVoleiPraia && !REGRAS_VOLEI_PRAIA.includes(getRegraJogoValue(config?.regrasPartida)) ? REGRA_JOGO_VOLEI_PRAIA : getRegraJogoValue(config?.regrasPartida)),
     [ehVoleiPraia, config]
   );
 
@@ -554,7 +565,7 @@ export default function AdminCategoriaJogosPage() {
 
   useEffect(() => {
     if (!ehVoleiPraia || !config) return;
-    if (getRegraJogoValue(config.regrasPartida) === REGRA_JOGO_VOLEI_PRAIA) return;
+    if (REGRAS_VOLEI_PRAIA.includes(getRegraJogoValue(config.regrasPartida))) return;
     setConfig((prev) => (prev ? { ...prev, regrasPartida: buildRegrasPartidaPreset(REGRA_JOGO_VOLEI_PRAIA) } : prev));
   }, [ehVoleiPraia, config]);
 
@@ -2078,7 +2089,10 @@ export default function AdminCategoriaJogosPage() {
                     className={campoCls}
                   >
                     {ehVoleiPraia ? (
-                      <option value={REGRA_JOGO_VOLEI_PRAIA}>Vôlei de praia: 2 sets até 21 + 3º set até 15</option>
+                      <>
+                        <option value={REGRA_JOGO_VOLEI_PRAIA}>Vôlei de praia: 2 sets até 21 + 3º set até 15</option>
+                        <option value="VOLEI_1_21">Vôlei de praia: 1 set até 21</option>
+                      </>
                     ) : (
                       <>
                         <option value="1SET_6_TB">1 set até 6 (tie no 6x6)</option>
@@ -2088,6 +2102,7 @@ export default function AdminCategoriaJogosPage() {
                         <option value="1SET_SOMA_5">Soma de 5 games (3x2, 4x1, 5x0)</option>
                         <option value="2SETS_SUPER10">2 sets até 6 + super tie (até 10)</option>
                         <option value="2SETS_4_TB3x3_SUPER10">2 sets até 4 (tie no 3x3) + super tie até 10</option>
+                        <option value="VOLEI_1_21">Vôlei 1 set até 21</option>
                         <option value="VOLEI_3_21">Vôlei melhor de 3 até 21</option>
                         <option value="VOLEI_3_25">Vôlei melhor de 3 até 25</option>
                         <option value="VOLEI_5_25">Vôlei melhor de 5 até 25</option>
@@ -2155,6 +2170,7 @@ export default function AdminCategoriaJogosPage() {
                                 <option value="2SETS_4_TB3x3_SUPER10">2 sets até 4 (tie no 3x3) + super tie 10</option>
                               </>
                             )}
+                            <option value="VOLEI_1_21">Vôlei 1 set até 21</option>
                             <option value="VOLEI_3_21">Vôlei md3 até 21</option>
                             <option value="VOLEI_3_25">Vôlei md3 até 25</option>
                             {!ehVoleiPraia && <option value="VOLEI_5_25">Vôlei md5 até 25</option>}

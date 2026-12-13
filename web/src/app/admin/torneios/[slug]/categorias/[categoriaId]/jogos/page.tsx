@@ -202,6 +202,7 @@ function calcularTamanhosEsperados(totalEquipes: number, qtdGrupos: number) {
 }
 
 const REGRA_JOGO_VOLEI_PRAIA = "VOLEI_3_21";
+const REGRAS_VOLEI_PRAIA = ["VOLEI_3_21", "VOLEI_1_21"];
 
 function normalizarTexto(value?: string | null) {
   return (value ?? "")
@@ -341,6 +342,7 @@ export default function AdminCategoriaJogosPage() {
 
   function getRegraJogoValue(regras?: CategoriaConfig["regrasPartida"]) {
     if (isRegrasVoleiSets(regras)) {
+      if (regras.melhorDe === 1) return "VOLEI_1_21";
       if (regras.melhorDe === 5) return "VOLEI_5_25";
       if (regras.pontosPorSet === 21) return "VOLEI_3_21";
       return "VOLEI_3_25";
@@ -362,6 +364,15 @@ export default function AdminCategoriaJogosPage() {
         melhorDe: 5,
         pontosPorSet: 25,
         tieBreakDecisivo: { habilitado: true, ate: 15, diffMin: 2 },
+        diffMin: 2,
+      };
+    }
+    if (valor === "VOLEI_1_21") {
+      return {
+        tipo: "VOLEI_SETS",
+        melhorDe: 1,
+        pontosPorSet: 21,
+        tieBreakDecisivo: { habilitado: false, ate: 15, diffMin: 2 },
         diffMin: 2,
       };
     }
@@ -436,7 +447,7 @@ export default function AdminCategoriaJogosPage() {
 
   const ehVoleiPraia = useMemo(() => isEsporteVoleiPraia(torneioEsporteNome), [torneioEsporteNome]);
   const regraJogoSelecionada = useMemo(
-    () => (ehVoleiPraia ? REGRA_JOGO_VOLEI_PRAIA : getRegraJogoValue(config?.regrasPartida)),
+    () => (ehVoleiPraia && !REGRAS_VOLEI_PRAIA.includes(getRegraJogoValue(config?.regrasPartida)) ? REGRA_JOGO_VOLEI_PRAIA : getRegraJogoValue(config?.regrasPartida)),
     [ehVoleiPraia, config]
   );
 
@@ -575,7 +586,7 @@ export default function AdminCategoriaJogosPage() {
 
   useEffect(() => {
     if (!ehVoleiPraia || !config) return;
-    if (getRegraJogoValue(config.regrasPartida) === REGRA_JOGO_VOLEI_PRAIA) return;
+    if (REGRAS_VOLEI_PRAIA.includes(getRegraJogoValue(config.regrasPartida))) return;
     setConfig((prev) => (prev ? { ...prev, regrasPartida: buildRegrasPartidaPreset(REGRA_JOGO_VOLEI_PRAIA) } : prev));
   }, [ehVoleiPraia, config]);
 
