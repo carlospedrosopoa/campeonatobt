@@ -3,6 +3,7 @@ import { categorias, grupoEquipes, grupos, partidas, torneios } from "@/db/schem
 import { and, eq, inArray } from "drizzle-orm";
 import { obterIgnoreSuperTieMin } from "@/lib/regras-partida";
 import { categoriaConfigService } from "@/services/categoria-config.service";
+import { criteriosDesempateGrupo } from "@/lib/criterios-desempate";
 import { equipesDisplayService } from "@/services/equipes-display.service";
 
 type MatchRow = {
@@ -295,9 +296,8 @@ export class ClassificacaoCategoriaService {
     const superCampeonato = torneioRow[0]?.superCampeonato ?? false;
     const superCampeonatoFormato = torneioRow[0]?.superCampeonatoFormato ?? "2_SET_SUPER_TIE";
 
-    const desempate: CriterioDesempate[] = superCampeonato
-      ? ["PONTOS", "VITORIAS", "SETS_PRO", "SALDO_GAMES", "SORTEIO"]
-      : ["VITORIAS", "SALDO_GAMES", "CONFRONTO_DIRETO", "GAMES_PRO", "SORTEIO"];
+    // mesma lista mostrada aos atletas em "Criterios de desempate"
+    const desempate: CriterioDesempate[] = criteriosDesempateGrupo(superCampeonato);
 
     const ignoreSuperTieMin = obterIgnoreSuperTieMin({
       regras: config.regrasPartida,

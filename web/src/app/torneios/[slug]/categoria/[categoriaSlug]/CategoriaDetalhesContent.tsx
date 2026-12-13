@@ -5,6 +5,7 @@ import { Calendar, Clock, MapPin, Trophy, Users, ChevronLeft, Camera, ImageIcon,
 import Link from "next/link";
 import { gerarCardPartidaAdmin } from "@/lib/match-card-client";
 import { ConfrontoJogo } from "@/components/publico/confronto-jogo";
+import { CriteriosDesempate } from "@/components/CriteriosDesempate";
 
 type Categoria = {
   id: string;
@@ -606,7 +607,9 @@ export default function CategoriaDetalhesContent({ torneio, categoria }: Props) 
                 {classificacaoGeral && visaoClassificacao === "geral" ? (
                   <ClassificacaoGeralTabela dados={classificacaoGeral} />
                 ) : (
-                classificacao.map((grupo) => (
+                <>
+                <CriteriosDesempate superCampeonato={Boolean(torneio.superCampeonato)} />
+                {classificacao.map((grupo) => (
                   <div key={grupo.grupoId} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                     <div className="bg-gradient-to-r from-slate-50 to-white px-4 py-3 border-b border-slate-100 flex items-center justify-between">
                       <div className="font-bold text-slate-800">{grupo.grupoNome}</div>
@@ -654,7 +657,8 @@ export default function CategoriaDetalhesContent({ torneio, categoria }: Props) 
                       </table>
                     </div>
                   </div>
-                ))
+                ))}
+                </>
                 )}
                 </>
               )}
