@@ -215,7 +215,7 @@ function ClassificacaoGeralTabela({ dados }: { dados: ClassificacaoGeral }) {
       <div className="bg-gradient-to-r from-slate-50 to-white px-4 py-3 border-b border-slate-100">
         <div className="font-bold text-slate-800">Classificação geral</div>
         <div className="text-xs text-slate-500">
-          {dados.total} classificadas · ordem por vitórias, depois saldo de games
+          {dados.total} classificadas · primeiro as 1ªs de cada grupo, depois as 2ªs · dentro de cada uma, por vitórias e saldo de games
           {dados.jogosGruposPendentes > 0 ? ` · parcial: faltam ${dados.jogosGruposPendentes} jogos da fase de grupos` : ""}
         </div>
       </div>

@@ -2,7 +2,7 @@ import { db } from "@/db";
 import { categorias, equipeIntegrantes, equipes, inscricoes, partidas, placarSubmissoes, torneios } from "@/db/schema";
 import { and, eq, inArray, not, or } from "drizzle-orm";
 import { montarConfrontosProximaFase, sortearChaveDireta } from "@/services/mata-mata-direto";
-import { categoriaConfigService } from "@/services/categoria-config.service";
+import { categoriaConfigService, gravarDesempateManualMataMata } from "@/services/categoria-config.service";
 import { classificacaoCategoriaService } from "@/services/classificacao-categoria.service";
 import { escolherSemRepeticao, ordemSementesChave, primeiraRodadaChave, quartasGrupos6Bye, quartasSeis } from "@/lib/cruzamento-sem-repeticao";
 import { deveInvalidarCardPartida, excluirCardPartidaDoGcs } from "@/services/partida-card-cache.service";
@@ -351,9 +351,9 @@ export class MataMataService {
       });
     }
 
+    // primeiro todas as 1as colocadas, depois as 2as, depois os melhores terceiros (rankGrupo 999);
+    // dentro de cada posicao vale a campanha (ja ordenada em orderedByRank, com o desempate manual)
     const orderedSeeds = [...params.qualificados].sort((a, b) => {
-      const cmp = this.compararQualificadosPorCampanha(a, b, params.superCampeonato);
-      if (cmp !== 0) return cmp;
       if (a.rankGrupo !== b.rankGrupo) return a.rankGrupo - b.rankGrupo;
       const orderCmp = (orderIndex.get(a.equipeId) ?? 0) - (orderIndex.get(b.equipeId) ?? 0);
       if (orderCmp !== 0) return orderCmp;
@@ -594,6 +594,8 @@ export class MataMataService {
     if (config.formato !== "GRUPOS") throw new Error("Formato da categoria não é GRUPOS");
     if (config.fase2?.habilitada === false) throw new Error("Fase 2 desabilitada");
     const superCampeonato = await this.isSuperCampeonato({ categoriaId: params.categoriaId });
+    // desempate escolhido ao gerar o mata-mata fica gravado; o informado agora tem prioridade
+    params = { ...params, manualTieBreaks: { ...(config.desempateManualMataMata ?? {}), ...(params.manualTieBreaks ?? {}) } };
     const porGrupo = config.classificacao?.porGrupo ?? 2;
     const melhoresTerceiros = config.classificacao?.melhoresTerceiros ?? 0;
 
@@ -1574,6 +1576,12 @@ export class MataMataService {
       categoriaId: params.categoriaId,
       manualTieBreaks: params.manualTieBreaks,
     });
+    if (!superCampeonato && params.manualTieBreaks && Object.keys(params.manualTieBreaks).length > 0) {
+      await gravarDesempateManualMataMata(params.categoriaId, {
+        ...(config.desempateManualMataMata ?? {}),
+        ...params.manualTieBreaks,
+      });
+    }
     const total = qualificados.length;
     
     // Regra específica para Super Campeonato
