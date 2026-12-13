@@ -1858,8 +1858,10 @@ export default function AdminCategoriaJogosPage() {
         const payload = (await res.json().catch(() => null)) as any;
         if (!res.ok) {
           if (res.status === 409 && payload?.code === "TIE_BREAK_REQUIRED") {
-            setManualTieBreakGroups(Array.isArray(payload.tieGroups) ? payload.tieGroups : []);
-            setManualTieBreakOrder({});
+            const groups = (Array.isArray(payload.tieGroups) ? payload.tieGroups : []) as ManualTieBreakGroup[];
+            setManualTieBreakGroups(groups);
+            // ordem inicial = a sugerida pelo sistema (sem isso as setas nao mexiam e o 1o "Confirmar" voltava o mesmo erro)
+            setManualTieBreakOrder(Object.fromEntries(groups.map((g) => [g.key, g.items.map((i) => i.equipeId)])));
             setManualTieBreakOpen(true);
             return;
           }

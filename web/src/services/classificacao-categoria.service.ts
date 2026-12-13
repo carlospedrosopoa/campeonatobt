@@ -90,8 +90,16 @@ function ordenarEquipesPorCriterios(params: {
         const vencedor = headToHeadWinner(grupoId, a.equipeId, b.equipeId);
         if (vencedor === a.equipeId) return [a, b];
         if (vencedor === b.equipeId) return [b, a];
+        return ordenarRecursivo(lista, proximos);
       }
-      return ordenarRecursivo(lista, proximos);
+      // 3 ou mais empatados: vitorias nos jogos entre eles (mini-tabela)
+      const vitoriasEntreSi = new Map<string, number>();
+      for (const x of lista) {
+        let v = 0;
+        for (const y of lista) if (x !== y && headToHeadWinner(grupoId, x.equipeId, y.equipeId) === x.equipeId) v += 1;
+        vitoriasEntreSi.set(x.equipeId, v);
+      }
+      return separarPorValor(lista, (e) => vitoriasEntreSi.get(e.equipeId) ?? 0, proximos);
     }
 
     if (criterioAtual === "SORTEIO") {
@@ -107,17 +115,26 @@ function ordenarEquipesPorCriterios(params: {
       return 0;
     };
 
+    return separarPorValor(lista, valorDoCriterio, proximos);
+  };
+
+  // separa pelo valor do criterio; quem continua empatado num bloco menor recomeca os criterios,
+  // assim o confronto direto vale entre os 2 que sobraram de um empate triplo
+  const separarPorValor = (
+    lista: TeamClassificacao[],
+    valor: (e: TeamClassificacao) => number,
+    proximos: CriterioDesempate[],
+  ): TeamClassificacao[] => {
     const gruposPorValor = new Map<number, TeamClassificacao[]>();
     for (const equipe of lista) {
-      const valor = valorDoCriterio(equipe);
-      const atuais = gruposPorValor.get(valor) ?? [];
+      const v = valor(equipe);
+      const atuais = gruposPorValor.get(v) ?? [];
       atuais.push(equipe);
-      gruposPorValor.set(valor, atuais);
+      gruposPorValor.set(v, atuais);
     }
-
     return Array.from(gruposPorValor.entries())
       .sort((a, b) => b[0] - a[0])
-      .flatMap(([, empatados]) => ordenarRecursivo(empatados, proximos));
+      .flatMap(([, empatados]) => ordenarRecursivo(empatados, empatados.length < lista.length ? criterios : proximos));
   };
 
   return ordenarRecursivo(equipes, criterios);
