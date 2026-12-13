@@ -60,7 +60,21 @@ export type CategoriaConfigV1 = {
    * semifinal: antes da final, semis com os 8 primeiros (1º+8º x 4º+5º e 2º+7º x 3º+6º).
    */
   americano?: { jogosPorAtleta: number; final: boolean; rodizioCompleto?: boolean; semifinal?: boolean };
+  /**
+   * Ordem escolhida pelo admin nos empates tecnicos ao gerar o mata-mata (chave do grupo empatado -> ids em ordem).
+   * Fica gravada para as fases seguintes (quartas, semis) sairem com as mesmas sementes.
+   */
+  desempateManualMataMata?: Record<string, string[]>;
 };
+
+function normalizarDesempateManual(value: unknown): Record<string, string[]> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (Array.isArray(v) && v.length > 0 && v.every((id) => typeof id === "string")) out[k] = v as string[];
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
 
 export const defaultCategoriaConfigV1: CategoriaConfigV1 = {
   versao: 1,
@@ -252,6 +266,7 @@ function normalizeConfig(input: any): CategoriaConfigV1 {
     regrasPartidaPorFase:
       Object.keys(regrasPartidaPorFase).length > 0 ? regrasPartidaPorFase : undefined,
     desempate,
+    desempateManualMataMata: normalizarDesempateManual(input?.desempateManualMataMata),
     americano:
       formato === "AMERICANO"
         ? {
@@ -295,12 +310,17 @@ export class CategoriaConfigService {
   async salvar(categoriaId: string, config: CategoriaConfigV1) {
     const normalized = normalizeConfig(config);
     const existente = await db
-      .select({ id: categoriaConfiguracoes.id })
+      .select({ id: categoriaConfiguracoes.id, config: categoriaConfiguracoes.config })
       .from(categoriaConfiguracoes)
       .where(eq(categoriaConfiguracoes.categoriaId, categoriaId))
       .limit(1);
 
     if (existente[0]) {
+      // a tela de configuracao nao conhece o desempate do mata-mata: preserva o que ja estava gravado
+      if (!normalized.desempateManualMataMata) {
+        const anterior = normalizarDesempateManual((existente[0].config as any)?.desempateManualMataMata);
+        if (anterior) normalized.desempateManualMataMata = anterior;
+      }
       const [updated] = await db
         .update(categoriaConfiguracoes)
         .set({ versao: normalized.versao, config: normalized as any, atualizadoEm: new Date() })
@@ -315,6 +335,12 @@ export class CategoriaConfigService {
       .returning();
     return created;
   }
+}
+
+export async function gravarDesempateManualMataMata(categoriaId: string, desempate: Record<string, string[]>) {
+  const atual = await categoriaConfigService.obterOuDefault(categoriaId);
+  const normalizado = normalizarDesempateManual(desempate);
+  await categoriaConfigService.salvar(categoriaId, { ...atual, desempateManualMataMata: normalizado });
 }
 
 export const categoriaConfigService = new CategoriaConfigService();

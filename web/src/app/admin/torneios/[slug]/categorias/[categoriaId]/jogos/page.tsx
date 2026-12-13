@@ -38,6 +38,7 @@ import { exportarPlanilhaContingenciaCategoria } from "@/lib/jogos-contingencia-
 import { isRegrasBeachTennisSets, isRegrasVoleiSets, obterRegrasPartidaEfetivas, type FasePartida, type RegrasPartidaConfig, type RegrasPartidaPorFase } from "@/lib/regras-partida";
 import { PartidaHeadToHeadButton } from "@/components/admin/PartidaHeadToHeadButton";
 import { NomeEquipeComSobrenome } from "@/lib/nome-atleta";
+import { CriteriosDesempate } from "@/components/CriteriosDesempate";
 
 type Categoria = {
   id: string;
@@ -1858,8 +1859,10 @@ export default function AdminCategoriaJogosPage() {
         const payload = (await res.json().catch(() => null)) as any;
         if (!res.ok) {
           if (res.status === 409 && payload?.code === "TIE_BREAK_REQUIRED") {
-            setManualTieBreakGroups(Array.isArray(payload.tieGroups) ? payload.tieGroups : []);
-            setManualTieBreakOrder({});
+            const groups = (Array.isArray(payload.tieGroups) ? payload.tieGroups : []) as ManualTieBreakGroup[];
+            setManualTieBreakGroups(groups);
+            // ordem inicial = a sugerida pelo sistema (sem isso as setas nao mexiam e o 1o "Confirmar" voltava o mesmo erro)
+            setManualTieBreakOrder(Object.fromEntries(groups.map((g) => [g.key, g.items.map((i) => i.equipeId)])));
             setManualTieBreakOpen(true);
             return;
           }
@@ -1935,6 +1938,7 @@ export default function AdminCategoriaJogosPage() {
               <th className="w-8 py-1.5 text-right" title="Jogos">J</th>
               <th className="w-8 py-1.5 text-right" title="Vitórias">V</th>
               <th className="w-10 py-1.5 text-right" title="Saldo de games">SG</th>
+              <th className="w-9 py-1.5 text-right" title="Games pró">GP</th>
               <th className="w-11 py-1.5 text-right" title="Aproveitamento">AP</th>
             </tr>
           </thead>
@@ -1971,6 +1975,7 @@ export default function AdminCategoriaJogosPage() {
                   <td className={`py-1.5 text-right font-bold tabular-nums ${e.saldoGames >= 0 ? "text-[#17663f]" : "text-[#a11f14]"}`}>
                     {e.saldoGames > 0 ? `+${e.saldoGames}` : e.saldoGames}
                   </td>
+                  <td className="py-1.5 text-right tabular-nums text-ink-2">{e.gamesPro}</td>
                   <td className="py-1.5 text-right tabular-nums text-ink-2">{ap}%</td>
                 </tr>
               );
@@ -2066,6 +2071,7 @@ export default function AdminCategoriaJogosPage() {
             </Button>
           </div>
         </div>
+        <CriteriosDesempate />
         <Card className="overflow-hidden [&>div]:border-b-0">{barraFiltros}</Card>
         {blocos.map((b) => {
           const jogosGrupo = partidas.filter((p) => (p.grupoNome || "Sem grupo").trim() === (b.nome || "Sem grupo"));
