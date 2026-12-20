@@ -241,10 +241,18 @@ export class MataMataService {
       }
       return item;
     });
+    // empate total na campanha: passa quem e do grupo de letra anterior (A antes de B);
+    // no mesmo grupo vale a posicao no grupo (os itens chegam na ordem da classificacao do grupo)
+    const posicaoOriginal = new Map(params.items.map((item, idx) => [item.equipeId, idx] as const));
+    const porGrupo = (a: QualifiedSeed, b: QualifiedSeed) => {
+      const cmpGrupo = (a.grupoNome || a.grupoId).localeCompare(b.grupoNome || b.grupoId, "pt-BR", { numeric: true });
+      if (cmpGrupo !== 0) return cmpGrupo;
+      return (posicaoOriginal.get(a.equipeId) ?? 0) - (posicaoOriginal.get(b.equipeId) ?? 0);
+    };
     const sorted = [...itemsComMetricas].sort((a, b) => {
       const cmp = this.compararQualificadosPorCampanha(a, b, params.superCampeonato, normalizar);
       if (cmp !== 0) return cmp;
-      return a.equipeId.localeCompare(b.equipeId);
+      return porGrupo(a, b);
     });
     const unresolved: ManualTieBreakGroup[] = [];
     const ordered: QualifiedSeed[] = [];
@@ -276,28 +284,7 @@ export class MataMataService {
         new Set(manualOrder).size === bloco.length;
 
       if (!manualValido) {
-        unresolved.push({
-          key,
-          label: params.label,
-          rankGrupo: bloco[0]?.rankGrupo ?? 0,
-          items: bloco.map((item) => ({
-            equipeId: item.equipeId,
-            equipeNome: item.equipeNome || item.equipeId,
-            grupoId: item.grupoId,
-            grupoNome: item.grupoNome || item.grupoId,
-            rankGrupo: item.rankGrupo,
-            pontos: item.pontos,
-            saldoGames: item.saldoGames,
-            gamesPro: item.gamesPro,
-            setsPro: item.setsPro,
-            vitorias: item.vitorias,
-            jogosJogados: item.jogosJogados,
-            apPercent: item.apPercent,
-            vitoriasPercent: item.vitoriasPercent,
-            saldoGamesPorJogo: item.saldoGamesPorJogo,
-            gamesProPorJogo: item.gamesProPorJogo,
-          })),
-        });
+        // sem ordem manual gravada (empates antigos continuam valendo): o criterio final e o grupo, ja aplicado acima
         ordered.push(...bloco);
         index = nextIndex;
         continue;
