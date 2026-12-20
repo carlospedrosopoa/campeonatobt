@@ -1,4 +1,4 @@
-import { criteriosDesempateGrupo, NOTA_EMPATE_MULTIPLO, ROTULO_CRITERIO_DESEMPATE } from "@/lib/criterios-desempate";
+import { criteriosDesempateGrupo, NOTA_EMPATE_MULTIPLO, NOTA_ENTRE_GRUPOS, ROTULO_CRITERIO_DESEMPATE } from "@/lib/criterios-desempate";
 
 /** Bloco recolhível com os critérios de desempate dos grupos, para mostrar aos atletas. */
 export function CriteriosDesempate({ superCampeonato = false, className = "" }: { superCampeonato?: boolean; className?: string }) {
@@ -17,6 +17,7 @@ export function CriteriosDesempate({ superCampeonato = false, className = "" }: 
           ))}
         </ol>
         {criterios.includes("CONFRONTO_DIRETO") ? <p className="text-xs leading-relaxed text-slate-500">{NOTA_EMPATE_MULTIPLO}</p> : null}
+        {!superCampeonato ? <p className="text-xs leading-relaxed text-slate-500">{NOTA_ENTRE_GRUPOS}</p> : null}
       </div>
     </details>
   );
