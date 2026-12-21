@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { categorias, rankingAtletas, rankingCategorias, rankingLancamentos, rankings, torneios, usuarios, type FaixaColocacao } from "@/db/schema";
+import { categorias, ligaEtapas, ligaTemporadas, ligas, rankingAtletas, rankingCategorias, rankingLancamentos, rankings, torneios, usuarios, type FaixaColocacao } from "@/db/schema";
 import { inscricoesService } from "@/services/inscricoes.service";
 import { ErroColocacao, FAIXAS, FAIXA_LABEL, calcularColocacaoFinal } from "@/services/colocacao-final.service";
 
@@ -17,6 +17,7 @@ export type DadosRanking = {
   nome: string;
   descricao?: string | null;
   janelaMeses: unknown;
+  janelaEtapas?: unknown;
   imagemUrl?: string | null;
   pontosColocacao?: Partial<Record<FaixaColocacao, unknown>> | null;
 };
@@ -50,9 +51,33 @@ function validar(d: DadosRanking) {
     nome,
     descricao: String(d.descricao ?? "").trim() || null,
     janelaMeses,
+    janelaEtapas: validarJanelaEtapas(d.janelaEtapas),
     imagemUrl: String(d.imagemUrl ?? "").trim() || null,
     pontosColocacao: validarPontosColocacao(d.pontosColocacao),
   };
+}
+
+/** Vazio = entrada por meses; numero = ultimas N etapas de cada categoria. */
+function validarJanelaEtapas(v: unknown) {
+  if (v == null || String(v).trim() === "") return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1 || n > 50) throw new ErroRanking("A janela por etapas vai de 1 a 50 etapas");
+  return n;
+}
+
+/**
+ * Data a partir da qual os pontos contam na entrada por etapas: a da etapa mais antiga entre as N
+ * ultimas da categoria (etapa = torneio lancado). Com N etapas ou menos, conta tudo (null).
+ */
+export function inicioJanelaEtapas(lancamentos: { tipo: string; torneioId: string | null; dataReferencia: string }[], n: number) {
+  const dataPorEtapa = new Map<string, string>();
+  for (const l of lancamentos) {
+    if (l.tipo !== "TORNEIO" || !l.torneioId) continue;
+    const atual = dataPorEtapa.get(l.torneioId);
+    if (!atual || l.dataReferencia > atual) dataPorEtapa.set(l.torneioId, l.dataReferencia);
+  }
+  const datas = [...dataPorEtapa.values()].sort().reverse();
+  return datas.length > n ? datas[n - 1] : null;
 }
 
 /** Tabela de pontos por faixa: campo vazio fica fora; tudo vazio = ranking sem pontuacao automatica. */
@@ -115,6 +140,7 @@ export async function listarRankings() {
       nome: rankings.nome,
       descricao: rankings.descricao,
       janelaMeses: rankings.janelaMeses,
+      janelaEtapas: rankings.janelaEtapas,
       imagemUrl: rankings.imagemUrl,
       categorias: sql<number>`(select count(*)::int from ${rankingCategorias} where ${rankingCategorias.rankingId} = ${rankings.id})`,
       atletas: sql<number>`(select count(distinct ${rankingAtletas.usuarioId})::int from ${rankingAtletas} where ${rankingAtletas.rankingId} = ${rankings.id})`,
@@ -190,6 +216,7 @@ export async function detalharRanking(id: string) {
       nome: rankings.nome,
       descricao: rankings.descricao,
       janelaMeses: rankings.janelaMeses,
+      janelaEtapas: rankings.janelaEtapas,
       imagemUrl: rankings.imagemUrl,
       pontosColocacao: rankings.pontosColocacao,
     })
@@ -198,7 +225,7 @@ export async function detalharRanking(id: string) {
     .limit(1);
   if (!ranking) throw new ErroRanking("Ranking não encontrado", 404);
 
-  const inicioEntrada = inicioJanelaEntrada(ranking.janelaMeses);
+  const inicioMeses = inicioJanelaEntrada(ranking.janelaMeses);
 
   const categorias = await db
     .select({ id: rankingCategorias.id, nome: rankingCategorias.nome, genero: rankingCategorias.genero })
@@ -206,15 +233,12 @@ export async function detalharRanking(id: string) {
     .where(eq(rankingCategorias.rankingId, id))
     .orderBy(asc(rankingCategorias.ordem), asc(rankingCategorias.nome));
 
-  const somaDoAtleta = sql`from ${rankingLancamentos} where ${rankingLancamentos.categoriaId} = ${rankingAtletas.categoriaId} and ${rankingLancamentos.usuarioId} = ${rankingAtletas.usuarioId}`;
   const atletas = await db
     .select({
       categoriaId: rankingAtletas.categoriaId,
       usuarioId: rankingAtletas.usuarioId,
       nome: usuarios.nome,
       fotoUrl: usuarios.fotoUrl,
-      permanente: sql<number>`coalesce((select sum(${rankingLancamentos.pontos})::int ${somaDoAtleta}), 0)`,
-      entrada: sql<number>`coalesce((select sum(${rankingLancamentos.pontos})::int ${somaDoAtleta} and ${rankingLancamentos.dataReferencia} >= ${inicioEntrada}), 0)`,
     })
     .from(rankingAtletas)
     .innerJoin(usuarios, eq(usuarios.id, rankingAtletas.usuarioId))
@@ -231,6 +255,7 @@ export async function detalharRanking(id: string) {
       dataReferencia: rankingLancamentos.dataReferencia,
       observacao: rankingLancamentos.observacao,
       torneio: torneios.nome,
+      torneioId: rankingLancamentos.torneioId,
       torneioCategoriaId: rankingLancamentos.torneioCategoriaId,
       colocacao: rankingLancamentos.colocacao,
       criadoEm: rankingLancamentos.criadoEm,
@@ -241,14 +266,49 @@ export async function detalharRanking(id: string) {
     .where(eq(rankingLancamentos.rankingId, id))
     .orderBy(desc(rankingLancamentos.dataReferencia), desc(rankingLancamentos.criadoEm));
 
+  // temporadas das ligas que pontuam neste ranking: a tela soma os pontos das etapas de cada uma
+  const etapas = await db
+    .select({
+      temporadaId: ligaTemporadas.id,
+      temporada: ligaTemporadas.nome,
+      ordem: ligaTemporadas.ordem,
+      liga: ligas.nome,
+      torneioId: ligaEtapas.torneioId,
+    })
+    .from(ligaTemporadas)
+    .innerJoin(ligas, eq(ligas.id, ligaTemporadas.ligaId))
+    .leftJoin(ligaEtapas, eq(ligaEtapas.temporadaId, ligaTemporadas.id))
+    .where(eq(ligas.rankingId, id))
+    .orderBy(asc(ligas.nome), asc(ligaTemporadas.ordem));
+  const temporadas: { id: string; nome: string; liga: string; torneioIds: string[] }[] = [];
+  for (const e of etapas) {
+    let t = temporadas.find((x) => x.id === e.temporadaId);
+    if (!t) temporadas.push((t = { id: e.temporadaId, nome: e.temporada, liga: e.liga, torneioIds: [] }));
+    if (e.torneioId) t.torneioIds.push(e.torneioId);
+  }
+
   return {
     ranking,
-    inicioEntrada,
-    categorias: categorias.map((c) => ({
-      ...c,
-      atletas: atletas.filter((a) => a.categoriaId === c.id),
-      lancamentos: lancamentos.filter((l) => l.categoriaId === c.id),
-    })),
+    temporadas,
+    categorias: categorias.map((c) => {
+      const doCategoria = lancamentos.filter((l) => l.categoriaId === c.id);
+      const inicioEntrada = ranking.janelaEtapas ? inicioJanelaEtapas(doCategoria, ranking.janelaEtapas) : inicioMeses;
+      return {
+        ...c,
+        inicioEntrada,
+        atletas: atletas
+          .filter((a) => a.categoriaId === c.id)
+          .map((a) => {
+            const meus = doCategoria.filter((l) => l.usuarioId === a.usuarioId);
+            return {
+              ...a,
+              permanente: meus.reduce((s, l) => s + l.pontos, 0),
+              entrada: meus.filter((l) => !inicioEntrada || l.dataReferencia >= inicioEntrada).reduce((s, l) => s + l.pontos, 0),
+            };
+          }),
+        lancamentos: doCategoria,
+      };
+    }),
   };
 }
 

@@ -1,0 +1,296 @@
+import { and, asc, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { categorias, ligaEtapas, ligaTemporadas, ligas, rankingCategorias, rankingLancamentos, rankings, torneios } from "@/db/schema";
+import { slugify } from "@/lib/utils";
+
+export class ErroLiga extends Error {
+  constructor(
+    message: string,
+    public status = 400
+  ) {
+    super(message);
+  }
+}
+
+export type DadosLiga = { nome: unknown; descricao?: unknown; logoUrl?: unknown; rankingId?: unknown };
+
+function repetido(e: unknown) {
+  return (e as { code?: string })?.code === "23505";
+}
+
+async function dadosLiga(d: DadosLiga) {
+  const nome = String(d.nome ?? "").trim();
+  if (!nome) throw new ErroLiga("Informe o nome da liga");
+  const rankingId = String(d.rankingId ?? "").trim() || null;
+  if (rankingId) {
+    const [r] = await db.select({ id: rankings.id }).from(rankings).where(eq(rankings.id, rankingId)).limit(1);
+    if (!r) throw new ErroLiga("Ranking não encontrado");
+  }
+  return {
+    nome,
+    descricao: String(d.descricao ?? "").trim() || null,
+    logoUrl: String(d.logoUrl ?? "").trim() || null,
+    rankingId,
+  };
+}
+
+async function garantirLiga(id: string) {
+  const [l] = await db.select({ id: ligas.id }).from(ligas).where(eq(ligas.id, id)).limit(1);
+  if (!l) throw new ErroLiga("Liga não encontrada", 404);
+}
+
+async function garantirTemporada(ligaId: string, temporadaId: string) {
+  const [t] = await db
+    .select({ id: ligaTemporadas.id })
+    .from(ligaTemporadas)
+    .where(and(eq(ligaTemporadas.id, temporadaId), eq(ligaTemporadas.ligaId, ligaId)))
+    .limit(1);
+  if (!t) throw new ErroLiga("Temporada não encontrada nesta liga", 404);
+}
+
+async function garantirEtapa(ligaId: string, etapaId: string) {
+  const [e] = await db
+    .select({ id: ligaEtapas.id })
+    .from(ligaEtapas)
+    .innerJoin(ligaTemporadas, eq(ligaTemporadas.id, ligaEtapas.temporadaId))
+    .where(and(eq(ligaEtapas.id, etapaId), eq(ligaTemporadas.ligaId, ligaId)))
+    .limit(1);
+  if (!e) throw new ErroLiga("Etapa não encontrada nesta liga", 404);
+}
+
+function nivelValido(v: unknown) {
+  const n = String(v ?? "").trim().toUpperCase();
+  if (n.length > 20) throw new ErroLiga("Nível muito longo");
+  return n || null;
+}
+
+export async function listarLigas() {
+  return db
+    .select({
+      id: ligas.id,
+      nome: ligas.nome,
+      descricao: ligas.descricao,
+      logoUrl: ligas.logoUrl,
+      ranking: rankings.nome,
+      temporadas: sql<number>`(select count(*)::int from ${ligaTemporadas} where ${ligaTemporadas.ligaId} = ${ligas.id})`,
+      etapas: sql<number>`(select count(*)::int from ${ligaEtapas} inner join ${ligaTemporadas} on ${ligaTemporadas.id} = ${ligaEtapas.temporadaId} where ${ligaTemporadas.ligaId} = ${ligas.id})`,
+    })
+    .from(ligas)
+    .leftJoin(rankings, eq(rankings.id, ligas.rankingId))
+    .orderBy(asc(ligas.nome));
+}
+
+export async function criarLiga(d: DadosLiga) {
+  const dados = await dadosLiga(d);
+  const base = slugify(dados.nome) || "liga";
+  for (let i = 0; i < 20; i++) {
+    try {
+      const [l] = await db
+        .insert(ligas)
+        .values({ ...dados, slug: i ? `${base}-${i + 1}` : base })
+        .returning({ id: ligas.id });
+      return l;
+    } catch (e) {
+      if (!repetido(e)) throw e;
+    }
+  }
+  throw new ErroLiga("Não foi possível gerar o endereço da liga");
+}
+
+export async function atualizarLiga(id: string, d: DadosLiga) {
+  await garantirLiga(id);
+  await db
+    .update(ligas)
+    .set({ ...(await dadosLiga(d)), atualizadoEm: new Date() })
+    .where(eq(ligas.id, id));
+}
+
+/** Remove a liga com temporadas e vinculos das etapas; torneios e ranking ficam. */
+export async function excluirLiga(id: string) {
+  await garantirLiga(id);
+  await db.delete(ligas).where(eq(ligas.id, id));
+}
+
+/**
+ * Liga com as temporadas e as etapas (ordem pela data do torneio). Cada categoria da etapa diz em
+ * qual categoria do ranking da liga ela ja foi lancada.
+ */
+export async function detalharLiga(id: string) {
+  const [liga] = await db
+    .select({
+      id: ligas.id,
+      nome: ligas.nome,
+      slug: ligas.slug,
+      descricao: ligas.descricao,
+      logoUrl: ligas.logoUrl,
+      rankingId: ligas.rankingId,
+      ranking: rankings.nome,
+    })
+    .from(ligas)
+    .leftJoin(rankings, eq(rankings.id, ligas.rankingId))
+    .where(eq(ligas.id, id))
+    .limit(1);
+  if (!liga) throw new ErroLiga("Liga não encontrada", 404);
+
+  const temporadas = await db
+    .select({ id: ligaTemporadas.id, nome: ligaTemporadas.nome, ordem: ligaTemporadas.ordem })
+    .from(ligaTemporadas)
+    .where(eq(ligaTemporadas.ligaId, id))
+    .orderBy(asc(ligaTemporadas.ordem), asc(ligaTemporadas.criadoEm));
+
+  const etapas = temporadas.length
+    ? await db
+        .select({
+          id: ligaEtapas.id,
+          temporadaId: ligaEtapas.temporadaId,
+          nivel: ligaEtapas.nivel,
+          torneioId: torneios.id,
+          torneio: torneios.nome,
+          slug: torneios.slug,
+          dataInicio: torneios.dataInicio,
+          local: torneios.local,
+          status: torneios.status,
+        })
+        .from(ligaEtapas)
+        .innerJoin(torneios, eq(torneios.id, ligaEtapas.torneioId))
+        .where(
+          inArray(
+            ligaEtapas.temporadaId,
+            temporadas.map((t) => t.id)
+          )
+        )
+        .orderBy(asc(torneios.dataInicio), asc(torneios.nome))
+    : [];
+
+  const torneioIds = etapas.map((e) => e.torneioId);
+  const cats = torneioIds.length
+    ? await db
+        .select({ id: categorias.id, torneioId: categorias.torneioId, nome: categorias.nome, genero: categorias.genero })
+        .from(categorias)
+        .where(inArray(categorias.torneioId, torneioIds))
+        .orderBy(asc(categorias.nome))
+    : [];
+
+  const lancadas =
+    liga.rankingId && cats.length
+      ? await db
+          .selectDistinct({ torneioCategoriaId: rankingLancamentos.torneioCategoriaId, nome: rankingCategorias.nome })
+          .from(rankingLancamentos)
+          .innerJoin(rankingCategorias, eq(rankingCategorias.id, rankingLancamentos.categoriaId))
+          .where(
+            and(
+              eq(rankingLancamentos.rankingId, liga.rankingId),
+              eq(rankingLancamentos.tipo, "TORNEIO"),
+              inArray(
+                rankingLancamentos.torneioCategoriaId,
+                cats.map((c) => c.id)
+              )
+            )
+          )
+      : [];
+
+  return {
+    liga,
+    temporadas: temporadas.map((t) => ({
+      ...t,
+      etapas: etapas
+        .filter((e) => e.temporadaId === t.id)
+        .map((e) => ({
+          ...e,
+          categorias: cats
+            .filter((c) => c.torneioId === e.torneioId)
+            .map((c) => ({
+              id: c.id,
+              nome: c.nome,
+              genero: c.genero,
+              lancadaEm: lancadas.find((l) => l.torneioCategoriaId === c.id)?.nome ?? null,
+            })),
+        })),
+    })),
+  };
+}
+
+/** Rankings para escolher o da liga. */
+export async function opcoesRanking() {
+  return db.select({ id: rankings.id, nome: rankings.nome }).from(rankings).orderBy(asc(rankings.nome));
+}
+
+/** Torneios que ainda nao sao etapa de nenhuma liga (inclusive rascunhos: as etapas sao planejadas antes). */
+export async function torneiosDisponiveis() {
+  const usados = db.select({ id: ligaEtapas.torneioId }).from(ligaEtapas);
+  return db
+    .select({ id: torneios.id, nome: torneios.nome, dataInicio: torneios.dataInicio, local: torneios.local, status: torneios.status })
+    .from(torneios)
+    .where(and(eq(torneios.demo, false), ne(torneios.status, "CANCELADO"), notInArray(torneios.id, usados)))
+    .orderBy(desc(torneios.dataInicio))
+    .limit(120);
+}
+
+export async function criarTemporada(ligaId: string, nome: unknown) {
+  await garantirLiga(ligaId);
+  const n = String(nome ?? "").trim();
+  if (!n) throw new ErroLiga("Informe o nome da temporada");
+  const [{ proxima }] = await db
+    .select({ proxima: sql<number>`coalesce(max(${ligaTemporadas.ordem}), 0)::int + 1` })
+    .from(ligaTemporadas)
+    .where(eq(ligaTemporadas.ligaId, ligaId));
+  try {
+    const [t] = await db.insert(ligaTemporadas).values({ ligaId, nome: n, ordem: proxima }).returning({ id: ligaTemporadas.id });
+    return t;
+  } catch (e) {
+    if (repetido(e)) throw new ErroLiga("Já existe uma temporada com esse nome");
+    throw e;
+  }
+}
+
+export async function renomearTemporada(ligaId: string, temporadaId: string, nome: unknown) {
+  await garantirTemporada(ligaId, temporadaId);
+  const n = String(nome ?? "").trim();
+  if (!n) throw new ErroLiga("Informe o nome da temporada");
+  try {
+    await db.update(ligaTemporadas).set({ nome: n }).where(eq(ligaTemporadas.id, temporadaId));
+  } catch (e) {
+    if (repetido(e)) throw new ErroLiga("Já existe uma temporada com esse nome");
+    throw e;
+  }
+}
+
+/** Remove a temporada e os vinculos das etapas dela (torneios e pontos lancados ficam). */
+export async function excluirTemporada(ligaId: string, temporadaId: string) {
+  await garantirTemporada(ligaId, temporadaId);
+  await db.delete(ligaTemporadas).where(eq(ligaTemporadas.id, temporadaId));
+}
+
+export async function adicionarEtapa(ligaId: string, temporadaId: string, torneioId: unknown, nivel: unknown) {
+  await garantirTemporada(ligaId, temporadaId);
+  const tid = String(torneioId ?? "");
+  const [t] = await db.select({ id: torneios.id }).from(torneios).where(eq(torneios.id, tid)).limit(1);
+  if (!t) throw new ErroLiga("Torneio não encontrado");
+  try {
+    const [e] = await db
+      .insert(ligaEtapas)
+      .values({ temporadaId, torneioId: tid, nivel: nivelValido(nivel) })
+      .returning({ id: ligaEtapas.id });
+    return e;
+  } catch (e) {
+    if (repetido(e)) throw new ErroLiga("Esse torneio já é etapa de uma liga");
+    throw e;
+  }
+}
+
+/** Troca o nivel e/ou a temporada da etapa. */
+export async function atualizarEtapa(ligaId: string, etapaId: string, d: { nivel?: unknown; temporadaId?: unknown }) {
+  await garantirEtapa(ligaId, etapaId);
+  const set: { nivel?: string | null; temporadaId?: string } = {};
+  if (d.nivel !== undefined) set.nivel = nivelValido(d.nivel);
+  if (d.temporadaId) {
+    await garantirTemporada(ligaId, String(d.temporadaId));
+    set.temporadaId = String(d.temporadaId);
+  }
+  if (Object.keys(set).length) await db.update(ligaEtapas).set(set).where(eq(ligaEtapas.id, etapaId));
+}
+
+export async function removerEtapa(ligaId: string, etapaId: string) {
+  await garantirEtapa(ligaId, etapaId);
+  await db.delete(ligaEtapas).where(eq(ligaEtapas.id, etapaId));
+}

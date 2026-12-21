@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useEffect, useMemo, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Medal, Pencil, Plus, Trash2, Trophy, UserPlus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,7 @@ type Ranking = {
   nome: string;
   descricao: string | null;
   janelaMeses: number;
+  janelaEtapas: number | null;
   imagemUrl: string | null;
   pontosColocacao: Partial<Record<FaixaColocacao, number>> | null;
 };
@@ -28,13 +29,18 @@ type Lancamento = {
   dataReferencia: string;
   observacao: string | null;
   torneio: string | null;
+  torneioId: string | null;
   torneioCategoriaId: string | null;
   colocacao: FaixaColocacao | null;
 };
-type Categoria = { id: string; nome: string; genero: Genero | null; atletas: Atleta[]; lancamentos: Lancamento[] };
-type Dados = { ranking: Ranking; inicioEntrada: string; categorias: Categoria[] };
+type Categoria = { id: string; nome: string; genero: Genero | null; inicioEntrada: string | null; atletas: Atleta[]; lancamentos: Lancamento[] };
+type Temporada = { id: string; nome: string; liga: string; torneioIds: string[] };
+type Dados = { ranking: Ranking; temporadas: Temporada[]; categorias: Categoria[] };
 type AtletaPlay = { id: string; nome: string; email: string; telefone?: string | null; fotoUrl?: string | null };
-type Criterio = "entrada" | "permanente";
+type Criterio = "temporada" | "entrada" | "permanente";
+type Linha = Atleta & { temporada: number };
+const CRITERIO_LABEL: Record<Criterio, string> = { temporada: "Temporada", entrada: "Entrada", permanente: "Permanente" };
+const COLUNA_LABEL: Record<Criterio, string> = { temporada: "Temp.", entrada: "Entrada", permanente: "Perm." };
 
 const TIPO: Record<Lancamento["tipo"], { label: string; tone: "info" | "neutral" | "signal" }> = {
   INICIAL: { label: "Inicial", tone: "info" },
@@ -63,11 +69,16 @@ function Avatar({ nome, fotoUrl }: { nome: string; fotoUrl: string | null }) {
   );
 }
 
+/** Lancamento conta no criterio? Entrada: a partir do inicio da janela; temporada: so as etapas dela. */
+function contaNo(criterio: Criterio, l: Lancamento, inicioEntrada: string | null, etapas: Set<string>) {
+  if (criterio === "entrada") return !inicioEntrada || l.dataReferencia >= inicioEntrada;
+  if (criterio === "temporada") return !!l.torneioId && etapas.has(l.torneioId);
+  return true;
+}
+
 /** Desempate pelos torneios que contam no criterio: melhor colocacao, numero de etapas e etapa mais recente. */
-function desempateTorneios(lancamentos: Lancamento[], usuarioId: string, desde: string | null) {
-  const torneios = lancamentos.filter(
-    (l) => l.usuarioId === usuarioId && l.tipo === "TORNEIO" && l.colocacao && (!desde || l.dataReferencia >= desde)
-  );
+function desempateTorneios(lancamentos: Lancamento[], usuarioId: string, conta: (l: Lancamento) => boolean) {
+  const torneios = lancamentos.filter((l) => l.usuarioId === usuarioId && l.tipo === "TORNEIO" && l.colocacao && conta(l));
   return {
     melhor: Math.min(FAIXAS.length, ...torneios.map((l) => FAIXAS.indexOf(l.colocacao!))),
     etapas: torneios.length,
@@ -79,10 +90,9 @@ function desempateTorneios(lancamentos: Lancamento[], usuarioId: string, desde: 
  * Ordena pelo criterio; empate: melhor colocacao em torneio, mais etapas, etapa mais recente, o outro criterio, nome.
  * Empate em tudo (menos o nome) divide a posicao.
  */
-function classificar(atletas: Atleta[], criterio: Criterio, lancamentos: Lancamento[], inicioEntrada: string) {
-  const outro: Criterio = criterio === "entrada" ? "permanente" : "entrada";
-  const desde = criterio === "entrada" ? inicioEntrada : null;
-  const comDesempate = atletas.map((a) => ({ ...a, d: desempateTorneios(lancamentos, a.usuarioId, desde) }));
+function classificar(atletas: Linha[], criterio: Criterio, lancamentos: Lancamento[], conta: (l: Lancamento) => boolean) {
+  const outro: Criterio = criterio === "permanente" ? "entrada" : "permanente";
+  const comDesempate = atletas.map((a) => ({ ...a, d: desempateTorneios(lancamentos, a.usuarioId, conta) }));
   const comparar = (a: (typeof comDesempate)[number], b: (typeof comDesempate)[number]) =>
     b[criterio] - a[criterio] ||
     a.d.melhor - b.d.melhor ||
@@ -110,6 +120,8 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
   const [lancandoPara, setLancandoPara] = useState<string | null>(null);
   const [lancandoTorneio, setLancandoTorneio] = useState(false);
   const [criterio, setCriterio] = useState<Criterio>("entrada");
+  const [temporadaId, setTemporadaId] = useState<string | null>(null);
+  const abriu = useRef(false);
 
   const carregar = useCallback(async () => {
     const res = await fetch(`/api/v1/admin/rankings/${id}`, { cache: "no-store" });
@@ -119,6 +131,11 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
       return null;
     }
     setDados(data);
+    // ranking de liga abre na temporada mais recente
+    if (!abriu.current) {
+      abriu.current = true;
+      if ((data as Dados).temporadas.length) setCriterio("temporada");
+    }
     return data as Dados;
   }, [id]);
 
@@ -131,10 +148,29 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
     return dados.categorias.find((c) => c.id === categoriaId) ?? dados.categorias[0] ?? null;
   }, [dados, categoriaId]);
 
-  const classificacao = useMemo(
-    () => (categoria && dados ? classificar(categoria.atletas, criterio, categoria.lancamentos, dados.inicioEntrada) : []),
-    [categoria, criterio, dados]
-  );
+  const temporada = useMemo(() => {
+    if (!dados?.temporadas.length) return null;
+    return dados.temporadas.find((t) => t.id === temporadaId) ?? dados.temporadas[dados.temporadas.length - 1];
+  }, [dados, temporadaId]);
+
+  const classificacao = useMemo(() => {
+    if (!categoria) return [];
+    const etapas = new Set(temporada?.torneioIds ?? []);
+    const conta = (l: Lancamento) => contaNo(criterio, l, categoria.inicioEntrada, etapas);
+    const linhas: Linha[] = categoria.atletas.map((a) => ({
+      ...a,
+      temporada: categoria.lancamentos
+        .filter((l) => l.usuarioId === a.usuarioId && contaNo("temporada", l, null, etapas))
+        .reduce((s, l) => s + l.pontos, 0),
+    }));
+    // na temporada so entra quem jogou alguma etapa dela
+    const participantes =
+      criterio === "temporada"
+        ? linhas.filter((a) => categoria.lancamentos.some((l) => l.usuarioId === a.usuarioId && contaNo("temporada", l, null, etapas)))
+        : linhas;
+    return classificar(participantes, criterio, categoria.lancamentos, conta);
+  }, [categoria, criterio, temporada]);
+  const criterios: Criterio[] = temporada ? ["temporada", "entrada", "permanente"] : ["entrada", "permanente"];
 
   async function acao(body: Record<string, unknown>) {
     const res = await fetch(`/api/v1/admin/rankings/${id}`, {
@@ -169,7 +205,7 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
     return <div className="mx-auto max-w-5xl">{erro ? <Alert>{erro}</Alert> : <p className="text-sm text-muted">Carregando…</p>}</div>;
   }
 
-  const { ranking, inicioEntrada, categorias } = dados;
+  const { ranking, categorias } = dados;
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -178,7 +214,9 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
         title={ranking.nome}
         description={
           <>
-            Entrada: pontos dos {rotuloJanela(ranking.janelaMeses)} (desde {formatarData(inicioEntrada)}) · Permanente: todos os pontos
+            Entrada: pontos d{ranking.janelaEtapas ? "as" : "os"} {rotuloJanela(ranking.janelaMeses, ranking.janelaEtapas)}
+            {ranking.janelaEtapas ? " de cada categoria" : ""} · Permanente: todos os pontos
+            {dados.temporadas.length > 0 && ` · Temporada: etapas da ${dados.temporadas[0].liga}`}
             <span className="block">
               {ranking.pontosColocacao
                 ? `Torneios: ${FAIXAS.filter((f) => ranking.pontosColocacao?.[f] != null)
@@ -221,6 +259,7 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
               nome: ranking.nome,
               descricao: ranking.descricao ?? "",
               janelaMeses: String(ranking.janelaMeses),
+              janelaEtapas: ranking.janelaEtapas ? String(ranking.janelaEtapas) : "",
               imagemUrl: ranking.imagemUrl ?? "",
               pontosColocacao: pontosParaForm(ranking.pontosColocacao),
             }}
@@ -319,8 +358,22 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
                 description={`${categoria.atletas.length} ${categoria.atletas.length === 1 ? "atleta" : "atletas"}`}
                 actions={
                   <>
+                    {criterio === "temporada" && dados.temporadas.length > 1 && (
+                      <select
+                        aria-label="Temporada"
+                        className="h-9 rounded-[10px] border border-line bg-white px-2 text-[13px] font-bold text-ink"
+                        value={temporada?.id ?? ""}
+                        onChange={(e) => setTemporadaId(e.target.value)}
+                      >
+                        {dados.temporadas.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.nome}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <div className="flex rounded-[10px] border border-line p-0.5" role="group" aria-label="Ordenar por">
-                      {(["entrada", "permanente"] as Criterio[]).map((c) => (
+                      {criterios.map((c) => (
                         <button
                           key={c}
                           type="button"
@@ -330,7 +383,7 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
                             criterio === c ? "bg-ink text-white" : "text-ink-2 hover:bg-sand"
                           )}
                         >
-                          {c === "entrada" ? "Entrada" : "Permanente"}
+                          {c === "temporada" && dados.temporadas.length === 1 ? temporada!.nome : CRITERIO_LABEL[c]}
                         </button>
                       ))}
                     </div>
@@ -389,8 +442,11 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
                   <div className="flex items-center gap-3 border-b border-line px-4 py-2 text-[11px] font-extrabold uppercase tracking-[0.06em] text-muted sm:px-5">
                     <span className="w-7" />
                     <span className="flex-1">Atleta</span>
-                    <span className={cn("w-16 shrink-0 text-right", criterio === "entrada" && "text-ink")}>Entrada</span>
-                    <span className={cn("w-16 shrink-0 text-right", criterio === "permanente" && "text-ink")}>Perm.</span>
+                    {criterios.map((c) => (
+                      <span key={c} className={cn("w-12 shrink-0 text-right sm:w-16", criterio === c ? "text-ink" : criterios.length > 2 && "hidden sm:block")}>
+                        {COLUNA_LABEL[c]}
+                      </span>
+                    ))}
                     <span className="w-[88px] shrink-0 sm:w-[140px]" />
                   </div>
                   <ul className="divide-y divide-line">
@@ -402,12 +458,17 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
                             <Avatar nome={l.nome} fotoUrl={l.fotoUrl} />
                             <span className="truncate text-sm font-bold text-ink">{l.nome}</span>
                           </span>
-                          <span className={cn("w-16 shrink-0 text-right font-display text-xl font-bold", criterio === "entrada" ? "text-ink" : "text-muted")}>
-                            {l.entrada}
-                          </span>
-                          <span className={cn("w-16 shrink-0 text-right font-display text-xl font-bold", criterio === "permanente" ? "text-ink" : "text-muted")}>
-                            {l.permanente}
-                          </span>
+                          {criterios.map((c) => (
+                            <span
+                              key={c}
+                              className={cn(
+                                "w-12 shrink-0 text-right font-display text-lg font-bold sm:w-16 sm:text-xl",
+                                criterio === c ? "text-ink" : cn("text-muted", criterios.length > 2 && "hidden sm:block")
+                              )}
+                            >
+                              {l[c]}
+                            </span>
+                          ))}
                           <span className="flex w-[88px] shrink-0 justify-end gap-1 sm:w-[140px]">
                             <Button size="sm" icon={<Plus />} onClick={() => setLancandoPara(lancandoPara === l.usuarioId ? null : l.usuarioId)}>
                               <span className="hidden sm:inline">Pontos</span>
@@ -444,14 +505,18 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
             <Card>
               <CardHeader
                 title={`Lançamentos · ${categoria.nome}`}
-                description={`Pontos com data a partir de ${formatarData(inicioEntrada)} contam na entrada; os anteriores só no permanente.`}
+                description={
+                  categoria.inicioEntrada
+                    ? `Pontos com data a partir de ${formatarData(categoria.inicioEntrada)} contam na entrada; os anteriores só no permanente.`
+                    : "Todos os pontos contam na entrada e no permanente."
+                }
               />
               {categoria.lancamentos.length === 0 ? (
                 <p className="p-4 text-sm text-muted sm:px-5">Nenhum lançamento ainda.</p>
               ) : (
                 <ul className="divide-y divide-line">
                   {categoria.lancamentos.map((l) => {
-                    const naEntrada = l.dataReferencia >= inicioEntrada;
+                    const naEntrada = !categoria.inicioEntrada || l.dataReferencia >= categoria.inicioEntrada;
                     return (
                       <li key={l.id} className="flex items-start gap-3 px-4 py-3 sm:px-5">
                         <span className={cn("w-12 shrink-0 text-right font-display text-lg font-bold", l.pontos < 0 ? "text-red-700" : "text-[#17663f]")}>

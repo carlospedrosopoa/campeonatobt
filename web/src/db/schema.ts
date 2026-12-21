@@ -626,6 +626,8 @@ export const rankings = pgTable('rankings', {
   nome: text('nome').notNull(),
   descricao: text('descricao'),
   janelaMeses: integer('janela_meses').default(12).notNull(),
+  // preenchido: a entrada conta as ultimas N etapas (torneios lancados) de cada categoria, em vez de meses
+  janelaEtapas: integer('janela_etapas'),
   imagemUrl: text('imagem_url'),
   // pontos por faixa de colocacao nos torneios (null = ranking sem pontuacao automatica)
   pontosColocacao: json('pontos_colocacao').$type<Partial<Record<FaixaColocacao, number>>>(),
@@ -675,5 +677,37 @@ export const rankingLancamentos = pgTable('ranking_lancamentos', {
   torneioCategoriaId: uuid('torneio_categoria_id').references(() => categorias.id, { onDelete: 'set null' }),
   colocacao: text('colocacao').$type<FaixaColocacao>(),
   criadoPorId: uuid('criado_por_id').references(() => usuarios.id),
+  criadoEm: timestamp('criado_em').defaultNow().notNull(),
+});
+
+// Liga (circuito): temporadas com etapas; cada etapa e um torneio. A pontuacao fica no ranking da liga,
+// e a classificacao de uma temporada soma so os pontos das etapas dela.
+export const ligas = pgTable('ligas', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nome: text('nome').notNull(),
+  slug: text('slug').notNull().unique(),
+  descricao: text('descricao'),
+  logoUrl: text('logo_url'),
+  rankingId: uuid('ranking_id').references(() => rankings.id, { onDelete: 'set null' }),
+  criadoEm: timestamp('criado_em').defaultNow().notNull(),
+  atualizadoEm: timestamp('atualizado_em').defaultNow().notNull(),
+});
+
+export const ligaTemporadas = pgTable('liga_temporadas', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ligaId: uuid('liga_id').references(() => ligas.id, { onDelete: 'cascade' }).notNull(),
+  nome: text('nome').notNull(),
+  ordem: integer('ordem').default(0).notNull(),
+  criadoEm: timestamp('criado_em').defaultNow().notNull(),
+}, (t) => ({
+  unq: unique('liga_temporadas_liga_nome_unq').on(t.ligaId, t.nome),
+}));
+
+// nivel: divisao da etapa (ex.: "D", "C"); a arena sede e a data vem do torneio
+export const ligaEtapas = pgTable('liga_etapas', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  temporadaId: uuid('temporada_id').references(() => ligaTemporadas.id, { onDelete: 'cascade' }).notNull(),
+  torneioId: uuid('torneio_id').references(() => torneios.id, { onDelete: 'cascade' }).notNull().unique(),
+  nivel: text('nivel'),
   criadoEm: timestamp('criado_em').defaultNow().notNull(),
 });

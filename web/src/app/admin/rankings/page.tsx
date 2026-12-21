@@ -12,6 +12,7 @@ type RankingResumo = {
   nome: string;
   descricao: string | null;
   janelaMeses: number;
+  janelaEtapas: number | null;
   imagemUrl: string | null;
   categorias: number;
   atletas: number;
@@ -88,7 +89,7 @@ export default function RankingsPage() {
               )}
               <div className="space-y-1.5 p-4">
                 <h2 className="text-base font-extrabold text-ink">{r.nome}</h2>
-                <p className="text-[13px] text-muted">Entrada: {rotuloJanela(r.janelaMeses)}</p>
+                <p className="text-[13px] text-muted">Entrada: {rotuloJanela(r.janelaMeses, r.janelaEtapas)}</p>
                 <p className="text-[13px] font-semibold text-ink-2">
                   {r.categorias} {r.categorias === 1 ? "categoria" : "categorias"} · {r.atletas} {r.atletas === 1 ? "atleta" : "atletas"}
                 </p>

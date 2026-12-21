@@ -36,7 +36,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   }
 }
 
-/** Body: { nome, descricao?, janelaMeses, imagemUrl?, pontosColocacao? } */
+/** Body: { nome, descricao?, janelaMeses, janelaEtapas?, imagemUrl?, pontosColocacao? } */
 export async function PUT(request: NextRequest, { params }: Ctx) {
   const acesso = await requireGlobalAdmin();
   if ("response" in acesso) return acesso.response;
