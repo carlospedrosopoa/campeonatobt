@@ -335,8 +335,8 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
                       ))}
                     </div>
                     {!lancandoTorneio && (
-                      <Button icon={<Trophy />} onClick={() => setLancandoTorneio(true)}>
-                        Lançar torneio
+                      <Button icon={<Trophy />} aria-label="Lançar torneio" title="Lançar torneio" onClick={() => setLancandoTorneio(true)}>
+                        <span className="hidden lg:inline">Lançar torneio</span>
                       </Button>
                     )}
                     {!adicionando && (
@@ -369,8 +369,8 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
                   temTabela={!!ranking.pontosColocacao}
                   onCancelar={() => setLancandoTorneio(false)}
                   onLancado={async () => {
-                    setLancandoTorneio(false);
                     await carregar();
+                    setLancandoTorneio(false);
                   }}
                 />
               )}
@@ -389,9 +389,9 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
                   <div className="flex items-center gap-3 border-b border-line px-4 py-2 text-[11px] font-extrabold uppercase tracking-[0.06em] text-muted sm:px-5">
                     <span className="w-7" />
                     <span className="flex-1">Atleta</span>
-                    <span className={cn("w-16 text-right", criterio === "entrada" && "text-ink")}>Entrada</span>
-                    <span className={cn("w-16 text-right", criterio === "permanente" && "text-ink")}>Perm.</span>
-                    <span className="w-[76px] sm:w-[118px]" />
+                    <span className={cn("w-16 shrink-0 text-right", criterio === "entrada" && "text-ink")}>Entrada</span>
+                    <span className={cn("w-16 shrink-0 text-right", criterio === "permanente" && "text-ink")}>Perm.</span>
+                    <span className="w-[88px] shrink-0 sm:w-[140px]" />
                   </div>
                   <ul className="divide-y divide-line">
                     {classificacao.map((l) => (
@@ -402,13 +402,13 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
                             <Avatar nome={l.nome} fotoUrl={l.fotoUrl} />
                             <span className="truncate text-sm font-bold text-ink">{l.nome}</span>
                           </span>
-                          <span className={cn("w-16 text-right font-display text-xl font-bold", criterio === "entrada" ? "text-ink" : "text-muted")}>
+                          <span className={cn("w-16 shrink-0 text-right font-display text-xl font-bold", criterio === "entrada" ? "text-ink" : "text-muted")}>
                             {l.entrada}
                           </span>
-                          <span className={cn("w-16 text-right font-display text-xl font-bold", criterio === "permanente" ? "text-ink" : "text-muted")}>
+                          <span className={cn("w-16 shrink-0 text-right font-display text-xl font-bold", criterio === "permanente" ? "text-ink" : "text-muted")}>
                             {l.permanente}
                           </span>
-                          <span className="flex w-[76px] justify-end gap-1 sm:w-[118px]">
+                          <span className="flex w-[88px] shrink-0 justify-end gap-1 sm:w-[140px]">
                             <Button size="sm" icon={<Plus />} onClick={() => setLancandoPara(lancandoPara === l.usuarioId ? null : l.usuarioId)}>
                               <span className="hidden sm:inline">Pontos</span>
                             </Button>
@@ -808,7 +808,7 @@ function LancarTorneio({
   return (
     <div className="space-y-3 border-b border-line bg-sand p-4 sm:px-5">
       <p className="text-sm font-bold text-ink">Lançar pontos de um torneio em {categoriaNome}</p>
-      {!temTabela && <Alert>Defina a tabela de pontos por colocação (Editar, no topo da página) antes de lançar torneios.</Alert>}
+      {!temTabela && <Alert tone="warning">Defina a tabela de pontos por colocação (Editar, no topo da página) antes de lançar torneios.</Alert>}
       {erro && <Alert>{erro}</Alert>}
       {temTabela && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -849,7 +849,7 @@ function LancarTorneio({
       {previa && (
         <div className="space-y-2">
           {previa.jaLancadoEm && (
-            <Alert>
+            <Alert tone="warning">
               Esta categoria já foi lançada em {previa.jaLancadoEm}. Lançar de novo substitui aqueles pontos pelos de agora.
             </Alert>
           )}

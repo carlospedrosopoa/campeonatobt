@@ -38,7 +38,7 @@ export default function RankingsPage() {
       <PageHeader
         eyebrow="Play na Quadra"
         title="Rankings"
-        description="Rankings com categorias, pontuação permanente e de entrada. Depois, os torneios vão alimentar a pontuação por regra."
+        description="Rankings com categorias, pontuação permanente e de entrada. Os torneios lançam pontos pela colocação final, conforme a tabela de cada ranking."
         actions={
           !criando && (
             <Button variant="primary" icon={<Plus />} onClick={() => setCriando(true)}>
