@@ -17,6 +17,8 @@ export type EtapaRepasse = {
   dataInicio: string;
   local: string;
   repasseFeitoEm: string | null;
+  /** total ja repassado a arena */
+  repasseValor: number;
   repasseObs: string | null;
   financeiro: FinanceiroEtapa;
 };
@@ -44,12 +46,12 @@ function extrato(liga: string, temporada: string, numero: number, e: EtapaRepass
     `${e.torneio} · ${formatarData(e.dataInicio)}`,
     `Arena sede: ${e.local}`,
     "",
-    `Inscrições pagas: ${e.financeiro.pagas} × ${BRL(r.arena + r.operacao + r.plataforma)} = ${BRL(e.financeiro.recebido)}`,
+    `Inscrições pagas: ${e.financeiro.pagas} · Recebido: ${BRL(e.financeiro.recebido)}`,
     `Repasse arena (${e.financeiro.pagas} × ${BRL(r.arena)}): *${BRL(c.arena)}*`,
     `Operação/troféus: ${BRL(c.operacao)}`,
     `Plataforma: ${BRL(c.plataforma)}`,
     ...(e.financeiro.aReceber > 0 ? [`Ainda a receber dos atletas: ${BRL(e.financeiro.aReceber)}`] : []),
-    ...(e.repasseFeitoEm ? [`Repassado em ${formatarData(e.repasseFeitoEm)}${e.repasseObs ? ` · ${e.repasseObs}` : ""}`] : []),
+    ...(e.repasseFeitoEm ? [`Repassado em ${formatarData(e.repasseFeitoEm)}: ${BRL(e.repasseValor)}${e.repasseObs ? ` · ${e.repasseObs}` : ""}`] : []),
   ].join("\n");
 }
 
@@ -63,7 +65,7 @@ export function RepasseLiga({
   liga: string;
   repasse: Repasse | null;
   temporadas: TemporadaRepasse[];
-  onRegistrar: (etapaId: string, feitoEm: string, obs: string) => Promise<void>;
+  onRegistrar: (etapaId: string, feitoEm: string, valor: number, obs: string) => Promise<void>;
 }) {
   if (!repasse) {
     return (
@@ -95,17 +97,19 @@ function TemporadaRepasseCard({
   liga: string;
   repasse: Repasse;
   temporada: TemporadaRepasse;
-  onRegistrar: (etapaId: string, feitoEm: string, obs: string) => Promise<void>;
+  onRegistrar: (etapaId: string, feitoEm: string, valor: number, obs: string) => Promise<void>;
 }) {
-  const porArena = new Map<string, { total: number; repassado: number }>();
+  const porArena = new Map<string, { nome: string; total: number; repassado: number }>();
   let operacao = 0;
   let plataforma = 0;
   for (const e of temporada.etapas) {
     const c = calcularRepasse(e.financeiro, repasse);
-    const a = porArena.get(e.local) ?? { total: 0, repassado: 0 };
+    // o local e texto livre do torneio: ignora espacos e maiusculas para nao separar a mesma arena
+    const nome = e.local.trim().replace(/\s+/g, " ");
+    const a = porArena.get(nome.toLowerCase()) ?? { nome, total: 0, repassado: 0 };
     a.total += c.arena;
-    if (e.repasseFeitoEm) a.repassado += c.arena;
-    porArena.set(e.local, a);
+    a.repassado += e.repasseValor;
+    porArena.set(nome.toLowerCase(), a);
     operacao += c.operacao;
     plataforma += c.plataforma;
   }
@@ -135,15 +139,20 @@ function TemporadaRepasseCard({
           <div className="space-y-2 border-t border-line bg-sand px-4 py-4 sm:px-5">
             <p className="text-[11px] font-extrabold uppercase tracking-[0.06em] text-muted">Totais da temporada</p>
             <ul className="space-y-1">
-              {[...porArena.entries()].map(([arena, v]) => (
-                <li key={arena} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-                  <span className="font-bold text-ink">{arena}</span>
+              {[...porArena.entries()].map(([chave, v]) => (
+                <li key={chave} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                  <span className="font-bold text-ink">{v.nome}</span>
                   <span className="text-ink-2">
                     <span className="font-bold text-ink">{BRL(v.total)}</span>
                     {v.total - v.repassado > 0 ? (
                       <span className="text-[#8a5a00]"> · falta repassar {BRL(v.total - v.repassado)}</span>
                     ) : (
-                      v.total > 0 && <span className="text-[#17663f]"> · repassado</span>
+                      v.repassado > 0 && (
+                        <span className="text-[#17663f]">
+                          {" "}
+                          · repassado{v.repassado > v.total && ` ${BRL(v.repassado - v.total)} a mais`}
+                        </span>
+                      )
                     )}
                   </span>
                 </li>
@@ -180,7 +189,7 @@ function EtapaRepasseLinha({
   numero: number;
   repasse: Repasse;
   textoExtrato: string;
-  onRegistrar: (etapaId: string, feitoEm: string, obs: string) => Promise<void>;
+  onRegistrar: (etapaId: string, feitoEm: string, valor: number, obs: string) => Promise<void>;
 }) {
   const [marcando, setMarcando] = useState(false);
   const [data, setData] = useState(hoje());
@@ -190,12 +199,14 @@ function EtapaRepasseLinha({
   const [copiado, setCopiado] = useState(false);
   const f = etapa.financeiro;
   const c = calcularRepasse(f, repasse);
+  // inscricoes pagas (ou canceladas) depois do repasse mudam a parte da arena
+  const falta = Math.round((c.arena - etapa.repasseValor) * 100) / 100;
 
   async function registrar(feitoEm: string, observacao: string) {
     setSalvando(true);
     setErro(null);
     try {
-      await onRegistrar(etapa.id, feitoEm, observacao);
+      await onRegistrar(etapa.id, feitoEm, feitoEm ? c.arena : 0, observacao);
       setMarcando(false);
     } catch (e: any) {
       setErro(e.message);
@@ -219,7 +230,9 @@ function EtapaRepasseLinha({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {etapa.repasseFeitoEm ? (
-            <Badge tone="success">Repassado em {formatarData(etapa.repasseFeitoEm)}</Badge>
+            <Badge tone={falta === 0 ? "success" : "warning"}>
+              {BRL(etapa.repasseValor)} em {formatarData(etapa.repasseFeitoEm)}
+            </Badge>
           ) : (
             f.pagas > 0 && <Badge tone="warning">Repasse pendente</Badge>
           )}
@@ -256,6 +269,13 @@ function EtapaRepasseLinha({
           {BRL(repasse.arena + repasse.operacao + repasse.plataforma)} (desconto, cortesia ou valor da categoria). Confira na cobrança do torneio.
         </p>
       )}
+      {etapa.repasseFeitoEm && falta !== 0 && (
+        <p className="text-[13px] font-bold text-[#8a5a00]">
+          {falta > 0
+            ? `Falta repassar ${BRL(falta)}: a parte da arena aumentou depois do repasse.`
+            : `Foram repassados ${BRL(-falta)} a mais: a parte da arena diminuiu depois do repasse.`}
+        </p>
+      )}
       {etapa.repasseObs && <p className="text-[13px] text-ink-2">Obs.: {etapa.repasseObs}</p>}
 
       {erro && <Alert>{erro}</Alert>}
@@ -276,13 +296,27 @@ function EtapaRepasseLinha({
             <input className={campo} value={obs} placeholder="Pix, comprovante, ajuste…" onChange={(e) => setObs(e.target.value)} />
           </label>
           <Button type="submit" variant="primary" disabled={salvando || !data}>
-            {salvando ? "Salvando…" : `Confirmar ${BRL(c.arena)}`}
+            {salvando ? "Salvando…" : `Confirmar ${BRL(etapa.repasseFeitoEm ? falta : c.arena)}`}
           </Button>
           <Button variant="ghost" onClick={() => setMarcando(false)}>
             Cancelar
           </Button>
         </form>
       ) : etapa.repasseFeitoEm ? (
+        <div className="flex flex-wrap gap-2">
+          {falta > 0 && (
+            <Button
+              size="sm"
+              variant="dark"
+              icon={<Check />}
+              onClick={() => {
+                setObs(etapa.repasseObs ?? "");
+                setMarcando(true);
+              }}
+            >
+              Registrar a diferença
+            </Button>
+          )}
         <Button
           size="sm"
           variant="ghost"
@@ -294,6 +328,7 @@ function EtapaRepasseLinha({
         >
           Desfazer repasse
         </Button>
+        </div>
       ) : (
         f.pagas > 0 && (
           <Button size="sm" variant="dark" icon={<Check />} onClick={() => setMarcando(true)}>

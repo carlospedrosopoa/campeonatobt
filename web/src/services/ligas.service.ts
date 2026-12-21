@@ -189,6 +189,7 @@ export async function detalharLiga(id: string) {
           local: torneios.local,
           status: torneios.status,
           repasseFeitoEm: ligaEtapas.repasseFeitoEm,
+          repasseValor: ligaEtapas.repasseValor,
           repasseObs: ligaEtapas.repasseObs,
         })
         .from(ligaEtapas)
@@ -239,6 +240,7 @@ export async function detalharLiga(id: string) {
         .filter((e) => e.temporadaId === t.id)
         .map((e) => ({
           ...e,
+          repasseValor: Number(e.repasseValor ?? 0),
           financeiro: financeiro.get(e.torneioId) ?? { inscricoes: 0, pagas: 0, recebido: 0, aReceber: 0 },
           categorias: cats
             .filter((c) => c.torneioId === e.torneioId)
@@ -285,14 +287,16 @@ async function financeiroEtapas(torneioIds: string[]) {
   return mapa;
 }
 
-/** Marca (data) ou desfaz (vazio) o repasse da etapa a arena sede. */
-export async function registrarRepasse(ligaId: string, etapaId: string, feitoEm: unknown, obs: unknown) {
+/** Marca (data e total repassado) ou desfaz (data vazia) o repasse da etapa a arena sede. */
+export async function registrarRepasse(ligaId: string, etapaId: string, feitoEm: unknown, valor: unknown, obs: unknown) {
   await garantirEtapa(ligaId, etapaId);
   const data = String(feitoEm ?? "").trim();
   if (data && !DATA.test(data)) throw new ErroLiga("Data do repasse inválida");
+  const total = Number(valor);
+  if (data && (!Number.isFinite(total) || total <= 0)) throw new ErroLiga("Informe o valor repassado");
   await db
     .update(ligaEtapas)
-    .set({ repasseFeitoEm: data || null, repasseObs: String(obs ?? "").trim() || null })
+    .set({ repasseFeitoEm: data || null, repasseValor: data ? total.toFixed(2) : null, repasseObs: String(obs ?? "").trim() || null })
     .where(eq(ligaEtapas.id, etapaId));
 }
 

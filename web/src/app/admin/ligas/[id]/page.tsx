@@ -22,6 +22,7 @@ type Etapa = {
   local: string;
   status: string;
   repasseFeitoEm: string | null;
+  repasseValor: number;
   repasseObs: string | null;
   financeiro: FinanceiroEtapa;
   categorias: CategoriaEtapa[];
@@ -187,8 +188,8 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
           liga={liga.nome}
           repasse={liga.repasse}
           temporadas={temporadas}
-          onRegistrar={async (etapaId, feitoEm, obs) => {
-            await acao({ acao: "repasse", etapaId, feitoEm, obs });
+          onRegistrar={async (etapaId, feitoEm, valor, obs) => {
+            await acao({ acao: "repasse", etapaId, feitoEm, valor, obs });
           }}
         />
       ) : temporadas.length === 0 && !novaTemporada ? (

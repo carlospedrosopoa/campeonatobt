@@ -66,7 +66,7 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
  *   torneios: torneios que ainda nao sao etapa
  *   criarTemporada (nome) | renomearTemporada (temporadaId, nome) | excluirTemporada (temporadaId)
  *   adicionarEtapa (temporadaId, torneioId, nivel?) | editarEtapa (etapaId, nivel?, temporadaId?) | removerEtapa (etapaId)
- *   repasse (etapaId, feitoEm: AAAA-MM-DD ou vazio para desfazer, obs?)
+ *   repasse (etapaId, feitoEm: AAAA-MM-DD ou vazio para desfazer, valor: total repassado, obs?)
  */
 export async function POST(request: NextRequest, { params }: Ctx) {
   const acesso = await requireGlobalAdmin();
@@ -83,7 +83,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     else if (b.acao === "excluirTemporada") await excluirTemporada(id, temporadaId);
     else if (b.acao === "editarEtapa") await atualizarEtapa(id, etapaId, { nivel: b.nivel, temporadaId: b.temporadaId });
     else if (b.acao === "removerEtapa") await removerEtapa(id, etapaId);
-    else if (b.acao === "repasse") await registrarRepasse(id, etapaId, b.feitoEm, b.obs);
+    else if (b.acao === "repasse") await registrarRepasse(id, etapaId, b.feitoEm, b.valor, b.obs);
     else return NextResponse.json({ error: "Ação inválida" }, { status: 400 });
     return NextResponse.json({ ok: true });
   } catch (e) {
