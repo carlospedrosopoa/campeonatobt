@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { categorias, equipeIntegrantes, partidas, torneios, usuarios, type FaixaColocacao } from "@/db/schema";
+import { categoriaConfiguracoes, categorias, equipeIntegrantes, partidas, torneios, usuarios, type FaixaColocacao } from "@/db/schema";
 import { FAIXAS } from "@/lib/faixas-colocacao";
 
 export { FAIXAS, FAIXA_LABEL } from "@/lib/faixas-colocacao";
@@ -31,6 +31,21 @@ export type ColocacaoFinal = {
   dataTorneio: string;
   equipes: ColocacaoEquipe[];
 };
+
+/** Sem jogo de FINAL: diz se o formato nao tem final ou se a categoria ainda nao chegou la. */
+async function motivoSemFinal(categoriaId: string, categoria: string, temJogos: boolean) {
+  const [linha] = await db
+    .select({ config: categoriaConfiguracoes.config })
+    .from(categoriaConfiguracoes)
+    .where(eq(categoriaConfiguracoes.categoriaId, categoriaId))
+    .limit(1);
+  const c = (linha?.config ?? {}) as { formato?: string; fase2?: { habilitada?: boolean; temFinal?: boolean } };
+  const formato = c.formato ?? "GRUPOS";
+  const temFinal = formato === "MATA_MATA" || (formato === "GRUPOS" && c.fase2?.habilitada !== false && c.fase2?.temFinal !== false);
+  if (!temFinal) return `${categoria}: o formato desta categoria não tem final. A pontuação por colocação só vale para categorias com mata-mata até a final.`;
+  if (!temJogos) return `${categoria}: os jogos ainda não foram gerados. Os pontos podem ser lançados depois que a final terminar.`;
+  return `${categoria}: a final ainda não foi definida. Os pontos podem ser lançados depois que ela terminar.`;
+}
 
 /**
  * Colocacao final por faixa numa categoria de grupos + mata-mata: campeao e vice saem da final,
@@ -67,8 +82,8 @@ export async function calcularColocacaoFinal(categoriaId: string): Promise<Coloc
 
   const encerrado = (j: (typeof jogos)[number]) => (j.status === "FINALIZADA" || j.status === "WO") && !!j.vencedorId;
   const final = jogos.find((j) => j.fase === "FINAL");
-  if (!final) throw new ErroColocacao("Esta categoria não tem final (a pontuação por colocação vale para grupos + mata-mata)");
-  if (!encerrado(final)) throw new ErroColocacao("A final desta categoria ainda não terminou");
+  if (!final) throw new ErroColocacao(await motivoSemFinal(categoriaId, cat.nome, jogos.length > 0));
+  if (!encerrado(final)) throw new ErroColocacao(`${cat.nome}: a final ainda não terminou. Os pontos podem ser lançados depois dela.`);
 
   const faixaPorEquipe = new Map<string, FaixaColocacao>();
   const ordem = (f: FaixaColocacao) => FAIXAS.indexOf(f);
