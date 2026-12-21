@@ -16,6 +16,7 @@ import {
   LayoutGrid,
   MapPin,
   CalendarX,
+  Flag,
   Medal,
   MessageSquare,
   SlidersHorizontal,
@@ -127,6 +128,9 @@ export function SidebarConteudo({
               </NavItem>
               <NavItem href="/admin/rankings" icon={<Medal />} active={pathname.startsWith("/admin/rankings")} onNavigate={onNavigate}>
                 Rankings
+              </NavItem>
+              <NavItem href="/admin/ligas" icon={<Flag />} active={pathname.startsWith("/admin/ligas")} onNavigate={onNavigate}>
+                Ligas
               </NavItem>
               <NavItem href="/admin/jogos-sem-placar" icon={<CalendarX />} active={pathname.startsWith("/admin/jogos-sem-placar")} onNavigate={onNavigate}>
                 Jogos sem placar

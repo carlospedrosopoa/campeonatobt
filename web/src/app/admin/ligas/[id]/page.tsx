@@ -1,0 +1,523 @@
+"use client";
+
+import { use, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { CalendarDays, Flag, MapPin, Medal, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, LinkButton, PageHeader, TorneioStatusBadge } from "@/components/admin/ui";
+import { LigaForm, type OpcaoRanking } from "@/components/admin/ligas/liga-form";
+import { campo, formatarData } from "@/components/admin/rankings/ranking-form";
+
+type CategoriaEtapa = { id: string; nome: string; genero: string; lancadaEm: string | null };
+type Etapa = {
+  id: string;
+  temporadaId: string;
+  nivel: string | null;
+  torneioId: string;
+  torneio: string;
+  slug: string;
+  dataInicio: string;
+  local: string;
+  status: string;
+  categorias: CategoriaEtapa[];
+};
+type Temporada = { id: string; nome: string; ordem: number; etapas: Etapa[] };
+type Liga = {
+  id: string;
+  nome: string;
+  slug: string;
+  descricao: string | null;
+  logoUrl: string | null;
+  rankingId: string | null;
+  ranking: string | null;
+};
+type Dados = { liga: Liga; temporadas: Temporada[]; rankings: OpcaoRanking[] };
+type TorneioOpcao = { id: string; nome: string; dataInicio: string; local: string; status: string };
+
+const NIVEIS = ["D", "C", "B", "A"];
+
+export default function LigaPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const router = useRouter();
+  const [dados, setDados] = useState<Dados | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [editando, setEditando] = useState(false);
+  const [novaTemporada, setNovaTemporada] = useState(false);
+
+  const carregar = useCallback(async () => {
+    const res = await fetch(`/api/v1/admin/ligas/${id}`, { cache: "no-store" });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      setErro(data?.error || "Não foi possível carregar a liga");
+      return;
+    }
+    setDados(data);
+  }, [id]);
+
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+
+  async function acao(body: Record<string, unknown>) {
+    const res = await fetch(`/api/v1/admin/ligas/${id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error || "Não foi possível salvar");
+    await carregar();
+    return data;
+  }
+
+  async function acaoComAviso(body: Record<string, unknown>) {
+    setErro(null);
+    try {
+      await acao(body);
+    } catch (e: any) {
+      setErro(e.message);
+    }
+  }
+
+  if (!dados) {
+    return <div className="mx-auto max-w-5xl">{erro ? <Alert>{erro}</Alert> : <p className="text-sm text-muted">Carregando…</p>}</div>;
+  }
+
+  const { liga, temporadas, rankings } = dados;
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-5">
+      <PageHeader
+        eyebrow="Liga"
+        title={liga.nome}
+        description={
+          <>
+            {liga.rankingId ? (
+              <>
+                Pontos no ranking{" "}
+                <Link href={`/admin/rankings/${liga.rankingId}`} className="font-bold text-ink underline underline-offset-2">
+                  {liga.ranking}
+                </Link>
+              </>
+            ) : (
+              "Sem ranking: escolha em Editar o ranking que recebe os pontos das etapas"
+            )}
+            {liga.descricao && <span className="block text-muted">{liga.descricao}</span>}
+          </>
+        }
+        actions={
+          !editando && (
+            <>
+              <Button icon={<Pencil />} onClick={() => setEditando(true)}>
+                Editar
+              </Button>
+              <Button
+                variant="danger"
+                icon={<Trash2 />}
+                onClick={async () => {
+                  if (!confirm(`Excluir a liga "${liga.nome}" com as temporadas? Os torneios e os pontos do ranking continuam.`)) return;
+                  const res = await fetch(`/api/v1/admin/ligas/${id}`, { method: "DELETE" });
+                  if (res.ok) router.push("/admin/ligas");
+                  else setErro((await res.json().catch(() => null))?.error || "Não foi possível excluir");
+                }}
+              >
+                Excluir
+              </Button>
+            </>
+          )
+        }
+      />
+
+      {erro && <Alert>{erro}</Alert>}
+
+      {editando && (
+        <Card className="p-4 sm:p-5">
+          <LigaForm
+            rankings={rankings}
+            inicial={{ nome: liga.nome, descricao: liga.descricao ?? "", logoUrl: liga.logoUrl ?? "", rankingId: liga.rankingId ?? "" }}
+            textoBotao="Salvar"
+            onCancelar={() => setEditando(false)}
+            onSalvar={async (d) => {
+              const res = await fetch(`/api/v1/admin/ligas/${id}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(d),
+              });
+              const data = await res.json().catch(() => null);
+              if (!res.ok) throw new Error(data?.error || "Não foi possível salvar");
+              setEditando(false);
+              await carregar();
+            }}
+          />
+        </Card>
+      )}
+
+      {temporadas.length === 0 && !novaTemporada ? (
+        <EmptyState
+          icon={<Flag />}
+          title="Crie a primeira temporada"
+          description="Uma temporada é o conjunto das etapas dela, com qualquer número de etapas e sem depender do ano."
+          action={
+            <Button variant="primary" icon={<Plus />} onClick={() => setNovaTemporada(true)}>
+              Nova temporada
+            </Button>
+          }
+        />
+      ) : (
+        [...temporadas].reverse().map((t) => (
+          <TemporadaCard
+            key={t.id}
+            temporada={t}
+            temporadas={temporadas}
+            rankingId={liga.rankingId}
+            acao={acao}
+            acaoComAviso={acaoComAviso}
+          />
+        ))
+      )}
+
+      {novaTemporada ? (
+        <NomeForm
+          inicial={`Temporada ${temporadas.length + 1}`}
+          textoBotao="Criar temporada"
+          onCancelar={() => setNovaTemporada(false)}
+          onSalvar={async (nome) => {
+            await acao({ acao: "criarTemporada", nome });
+            setNovaTemporada(false);
+          }}
+        />
+      ) : (
+        temporadas.length > 0 && (
+          <Button icon={<Plus />} onClick={() => setNovaTemporada(true)}>
+            Nova temporada
+          </Button>
+        )
+      )}
+    </div>
+  );
+}
+
+function TemporadaCard({
+  temporada,
+  temporadas,
+  rankingId,
+  acao,
+  acaoComAviso,
+}: {
+  temporada: Temporada;
+  temporadas: Temporada[];
+  rankingId: string | null;
+  acao: (body: Record<string, unknown>) => Promise<unknown>;
+  acaoComAviso: (body: Record<string, unknown>) => Promise<void>;
+}) {
+  const [adicionando, setAdicionando] = useState(false);
+  const [renomeando, setRenomeando] = useState(false);
+  const total = temporada.etapas.length;
+
+  return (
+    <Card>
+      <CardHeader
+        title={temporada.nome}
+        description={`${total} ${total === 1 ? "etapa" : "etapas"}`}
+        actions={
+          <>
+            {!adicionando && (
+              <Button variant="primary" icon={<Plus />} onClick={() => setAdicionando(true)}>
+                Adicionar etapa
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" aria-label="Renomear temporada" icon={<Pencil />} onClick={() => setRenomeando(true)} />
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="Excluir temporada"
+              icon={<Trash2 />}
+              onClick={() => {
+                if (confirm(`Excluir "${temporada.nome}"? As etapas deixam de ser da liga (os torneios e os pontos lançados continuam).`)) {
+                  void acaoComAviso({ acao: "excluirTemporada", temporadaId: temporada.id });
+                }
+              }}
+            />
+          </>
+        }
+      />
+      {renomeando && (
+        <div className="border-b border-line p-4 sm:px-5">
+          <NomeForm
+            inicial={temporada.nome}
+            textoBotao="Salvar"
+            onCancelar={() => setRenomeando(false)}
+            onSalvar={async (nome) => {
+              await acao({ acao: "renomearTemporada", temporadaId: temporada.id, nome });
+              setRenomeando(false);
+            }}
+          />
+        </div>
+      )}
+      {adicionando && (
+        <AdicionarEtapa
+          onCancelar={() => setAdicionando(false)}
+          onAdicionar={async (torneioId, nivel) => {
+            await acao({ acao: "adicionarEtapa", temporadaId: temporada.id, torneioId, nivel });
+            setAdicionando(false);
+          }}
+        />
+      )}
+      {total === 0 ? (
+        <p className="p-4 text-sm text-muted sm:px-5">Nenhuma etapa ainda. Vincule os torneios desta temporada, inclusive os que ainda estão em rascunho.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {temporada.etapas.map((e, i) => (
+            <EtapaLinha key={e.id} etapa={e} numero={i + 1} temporadas={temporadas} rankingId={rankingId} acao={acao} acaoComAviso={acaoComAviso} />
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function EtapaLinha({
+  etapa,
+  numero,
+  temporadas,
+  rankingId,
+  acao,
+  acaoComAviso,
+}: {
+  etapa: Etapa;
+  numero: number;
+  temporadas: Temporada[];
+  rankingId: string | null;
+  acao: (body: Record<string, unknown>) => Promise<unknown>;
+  acaoComAviso: (body: Record<string, unknown>) => Promise<void>;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [nivel, setNivel] = useState(etapa.nivel ?? "");
+  const [temporadaId, setTemporadaId] = useState(etapa.temporadaId);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const lancadas = etapa.categorias.filter((c) => c.lancadaEm).length;
+
+  return (
+    <li className="px-4 py-3 sm:px-5">
+      <div className="flex items-start gap-3">
+        <span className="w-14 shrink-0 pt-0.5 text-[11px] font-extrabold uppercase tracking-[0.06em] text-muted">Etapa {numero}</span>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {etapa.nivel && <Badge tone="dark">{etapa.nivel}</Badge>}
+            <Link href={`/admin/torneios/${etapa.slug}`} className="text-sm font-bold text-ink hover:underline">
+              {etapa.torneio}
+            </Link>
+            <TorneioStatusBadge status={etapa.status} />
+          </div>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
+            <span className="inline-flex items-center gap-1">
+              <CalendarDays className="h-3.5 w-3.5" />
+              {formatarData(etapa.dataInicio)}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <MapPin className="h-3.5 w-3.5" />
+              {etapa.local}
+            </span>
+          </p>
+          {etapa.categorias.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {etapa.categorias.map((c) => (
+                <Badge key={c.id} tone={c.lancadaEm ? "success" : "neutral"}>
+                  {c.nome}
+                  {c.lancadaEm ? ` → ${c.lancadaEm}` : ""}
+                </Badge>
+              ))}
+            </div>
+          )}
+        </div>
+        <span className="flex shrink-0 items-center gap-1">
+          {rankingId && etapa.categorias.length > 0 && lancadas < etapa.categorias.length && etapa.status !== "RASCUNHO" && (
+            <LinkButton size="sm" href={`/admin/rankings/${rankingId}`} icon={<Medal />} title="Lançar os pontos no ranking">
+              <span className="hidden sm:inline">Lançar</span>
+            </LinkButton>
+          )}
+          <Button size="sm" variant="ghost" aria-label="Editar etapa" icon={<Pencil />} onClick={() => setEditando(!editando)} />
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label="Remover etapa"
+            icon={<X />}
+            onClick={() => {
+              if (confirm(`Tirar "${etapa.torneio}" da liga? O torneio e os pontos já lançados continuam.`)) {
+                void acaoComAviso({ acao: "removerEtapa", etapaId: etapa.id });
+              }
+            }}
+          />
+        </span>
+      </div>
+      {editando && (
+        <form
+          className="mt-3 flex flex-wrap items-end gap-2 rounded-[12px] bg-sand p-3 sm:ml-[68px]"
+          onSubmit={async (ev) => {
+            ev.preventDefault();
+            setSalvando(true);
+            setErro(null);
+            try {
+              await acao({ acao: "editarEtapa", etapaId: etapa.id, nivel, temporadaId });
+              setEditando(false);
+            } catch (e: any) {
+              setErro(e.message);
+            } finally {
+              setSalvando(false);
+            }
+          }}
+        >
+          {erro && <Alert className="w-full">{erro}</Alert>}
+          <NivelCampo valor={nivel} onChange={setNivel} />
+          {temporadas.length > 1 && (
+            <label className="block space-y-1">
+              <span className="text-[13px] font-bold text-ink">Temporada</span>
+              <select className={campo.replace("w-full", "w-44")} value={temporadaId} onChange={(ev) => setTemporadaId(ev.target.value)}>
+                {temporadas.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <Button type="submit" variant="primary" disabled={salvando}>
+            {salvando ? "Salvando…" : "Salvar"}
+          </Button>
+          <Button variant="ghost" onClick={() => setEditando(false)}>
+            Cancelar
+          </Button>
+        </form>
+      )}
+    </li>
+  );
+}
+
+function NivelCampo({ valor, onChange }: { valor: string; onChange: (v: string) => void }) {
+  return (
+    <label className="block space-y-1">
+      <span className="text-[13px] font-bold text-ink">Nível</span>
+      <input
+        className={`${campo.replace("w-full", "w-24")} uppercase`}
+        list="liga-niveis"
+        value={valor}
+        maxLength={20}
+        placeholder="D"
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <datalist id="liga-niveis">
+        {NIVEIS.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
+    </label>
+  );
+}
+
+function AdicionarEtapa({ onAdicionar, onCancelar }: { onAdicionar: (torneioId: string, nivel: string) => Promise<void>; onCancelar: () => void }) {
+  const { id } = useParams<{ id: string }>();
+  const [torneios, setTorneios] = useState<TorneioOpcao[] | null>(null);
+  const [torneioId, setTorneioId] = useState("");
+  const [nivel, setNivel] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/v1/admin/ligas/${id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ acao: "torneios" }),
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(data?.error || "Não foi possível carregar os torneios");
+        setTorneios(data.torneios);
+      })
+      .catch((e) => setErro(e.message));
+  }, [id]);
+
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2 border-b border-line bg-sand p-4 sm:px-5"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!torneioId) return setErro("Escolha o torneio");
+        setSalvando(true);
+        setErro(null);
+        try {
+          await onAdicionar(torneioId, nivel);
+        } catch (err: any) {
+          setErro(err.message);
+        } finally {
+          setSalvando(false);
+        }
+      }}
+    >
+      {erro && <Alert className="w-full">{erro}</Alert>}
+      <label className="block min-w-0 flex-1 basis-64 space-y-1">
+        <span className="text-[13px] font-bold text-ink">Torneio</span>
+        <select className={campo} value={torneioId} onChange={(e) => setTorneioId(e.target.value)} disabled={!torneios}>
+          <option value="">{torneios ? "Escolha o torneio" : "Carregando…"}</option>
+          {torneios?.map((t) => (
+            <option key={t.id} value={t.id}>
+              {formatarData(t.dataInicio)} · {t.nome} · {t.local}
+            </option>
+          ))}
+        </select>
+      </label>
+      <NivelCampo valor={nivel} onChange={setNivel} />
+      <Button type="submit" variant="primary" disabled={salvando}>
+        {salvando ? "Adicionando…" : "Adicionar"}
+      </Button>
+      <Button variant="ghost" onClick={onCancelar}>
+        Cancelar
+      </Button>
+    </form>
+  );
+}
+
+function NomeForm({
+  inicial,
+  textoBotao,
+  onSalvar,
+  onCancelar,
+}: {
+  inicial: string;
+  textoBotao: string;
+  onSalvar: (nome: string) => Promise<void>;
+  onCancelar: () => void;
+}) {
+  const [nome, setNome] = useState(inicial);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSalvando(true);
+        setErro(null);
+        try {
+          await onSalvar(nome);
+        } catch (err: any) {
+          setErro(err.message);
+        } finally {
+          setSalvando(false);
+        }
+      }}
+    >
+      {erro && <Alert className="w-full">{erro}</Alert>}
+      <label className="block min-w-0 flex-1 basis-56 space-y-1">
+        <span className="text-[13px] font-bold text-ink">Nome da temporada</span>
+        <input className={campo} value={nome} onChange={(e) => setNome(e.target.value)} autoFocus />
+      </label>
+      <Button type="submit" variant="primary" disabled={salvando}>
+        {salvando ? "Salvando…" : textoBotao}
+      </Button>
+      <Button variant="ghost" onClick={onCancelar}>
+        Cancelar
+      </Button>
+    </form>
+  );
+}

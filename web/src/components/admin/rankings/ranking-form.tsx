@@ -10,6 +10,8 @@ export type DadosRankingForm = {
   nome: string;
   descricao: string;
   janelaMeses: string;
+  /** vazio = entrada por meses */
+  janelaEtapas: string;
   imagemUrl: string;
   pontosColocacao: Partial<Record<FaixaColocacao, string>>;
 };
@@ -40,9 +42,11 @@ export function RankingForm({
     nome: inicial?.nome ?? "",
     descricao: inicial?.descricao ?? "",
     janelaMeses: inicial?.janelaMeses ?? "12",
+    janelaEtapas: inicial?.janelaEtapas ?? "",
     imagemUrl: inicial?.imagemUrl ?? "",
     pontosColocacao: inicial?.pontosColocacao ?? {},
   });
+  const [porEtapas, setPorEtapas] = useState(!!inicial?.janelaEtapas);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -54,7 +58,7 @@ export function RankingForm({
         setSalvando(true);
         setErro(null);
         try {
-          await onSalvar(dados);
+          await onSalvar({ ...dados, janelaEtapas: porEtapas ? dados.janelaEtapas || "5" : "" });
         } catch (err: any) {
           setErro(err?.message || "Não foi possível salvar");
         } finally {
@@ -68,21 +72,37 @@ export function RankingForm({
           <span className={rotulo}>Nome</span>
           <input className={campo} value={dados.nome} onChange={(e) => setDados({ ...dados, nome: e.target.value })} placeholder="Liga Master" />
         </label>
-        <label className="block space-y-1">
-          <span className={rotulo}>Ranking de entrada: pontos dos últimos</span>
-          <span className="flex items-center gap-2">
+        <div className="space-y-1">
+          <span className={rotulo}>Ranking de entrada: pontos d{porEtapas ? "as" : "os"} últim{porEtapas ? "as" : "os"}</span>
+          <span className="flex flex-wrap items-center gap-2">
             <input
               type="number"
               min={1}
-              max={120}
-              className={`${campo} w-24`}
-              value={dados.janelaMeses}
-              onChange={(e) => setDados({ ...dados, janelaMeses: e.target.value })}
+              max={porEtapas ? 50 : 120}
+              aria-label={porEtapas ? "Número de etapas" : "Número de meses"}
+              className={campo.replace("w-full", "w-24")}
+              value={porEtapas ? dados.janelaEtapas || "5" : dados.janelaMeses}
+              onChange={(e) => setDados(porEtapas ? { ...dados, janelaEtapas: e.target.value } : { ...dados, janelaMeses: e.target.value })}
             />
-            <span className="text-sm font-semibold text-ink-2">meses</span>
+            <span className="flex rounded-[10px] border border-line p-0.5" role="group" aria-label="Unidade da janela">
+              {[false, true].map((et) => (
+                <button
+                  key={String(et)}
+                  type="button"
+                  onClick={() => setPorEtapas(et)}
+                  className={`h-8 rounded-[8px] px-3 text-[13px] font-bold ${porEtapas === et ? "bg-ink text-white" : "text-ink-2 hover:bg-sand"}`}
+                >
+                  {et ? "etapas" : "meses"}
+                </button>
+              ))}
+            </span>
           </span>
-          <span className="block text-xs text-muted">O ranking permanente soma todos os pontos, sem prazo.</span>
-        </label>
+          <span className="block text-xs text-muted">
+            {porEtapas
+              ? "Etapas = torneios lançados em cada categoria, mesmo de temporadas diferentes. O permanente soma todos os pontos, sem prazo."
+              : "O ranking permanente soma todos os pontos, sem prazo."}
+          </span>
+        </div>
         <fieldset className="space-y-1">
           <legend className={rotulo}>Pontos por colocação nos torneios</legend>
           <div className="grid grid-cols-3 gap-2 lg:grid-cols-6">
@@ -128,7 +148,8 @@ export function RankingForm({
   );
 }
 
-export function rotuloJanela(meses: number) {
+export function rotuloJanela(meses: number, etapas?: number | null) {
+  if (etapas) return etapas === 1 ? "última etapa" : `últimas ${etapas} etapas`;
   return meses === 1 ? "último mês" : `últimos ${meses} meses`;
 }
 
