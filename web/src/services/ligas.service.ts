@@ -1,6 +1,19 @@
 import { and, asc, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { categorias, ligaEtapas, ligaTemporadas, ligas, rankingCategorias, rankingLancamentos, rankings, torneios } from "@/db/schema";
+import {
+  categorias,
+  equipeIntegrantes,
+  inscricaoPagamentos,
+  inscricoes,
+  ligaEtapas,
+  ligaTemporadas,
+  ligas,
+  rankingCategorias,
+  rankingLancamentos,
+  rankings,
+  torneios,
+  type RepasseLiga,
+} from "@/db/schema";
 import { slugify } from "@/lib/utils";
 
 export class ErroLiga extends Error {
@@ -12,7 +25,28 @@ export class ErroLiga extends Error {
   }
 }
 
-export type DadosLiga = { nome: unknown; descricao?: unknown; logoUrl?: unknown; rankingId?: unknown };
+export type DadosLiga = { nome: unknown; descricao?: unknown; logoUrl?: unknown; rankingId?: unknown; repasse?: Partial<Record<keyof RepasseLiga, unknown>> | null };
+
+const DATA = /^\d{4}-\d{2}-\d{2}$/;
+const PARTES_REPASSE: { chave: keyof RepasseLiga; nome: string }[] = [
+  { chave: "arena", nome: "arena sede" },
+  { chave: "operacao", nome: "operação" },
+  { chave: "plataforma", nome: "plataforma" },
+];
+
+/** Divisao do repasse: tudo vazio = sem repasse; senao cada parte em reais (vazio vale 0). */
+function validarRepasse(r: DadosLiga["repasse"]): RepasseLiga | null {
+  if (!r || typeof r !== "object") return null;
+  if (PARTES_REPASSE.every((p) => r[p.chave] == null || String(r[p.chave]).trim() === "")) return null;
+  const out = { arena: 0, operacao: 0, plataforma: 0 };
+  for (const p of PARTES_REPASSE) {
+    const bruto = String(r[p.chave] ?? "").trim().replace(",", ".");
+    const n = bruto ? Number(bruto) : 0;
+    if (!Number.isFinite(n) || n < 0) throw new ErroLiga(`Repasse da ${p.nome}: informe um valor em reais, zero ou mais`);
+    out[p.chave] = Math.round(n * 100) / 100;
+  }
+  return out;
+}
 
 /** Violacao de unique: o drizzle embrulha o erro do postgres em `cause`. */
 function repetido(e: unknown) {
@@ -33,6 +67,7 @@ async function dadosLiga(d: DadosLiga) {
     descricao: String(d.descricao ?? "").trim() || null,
     logoUrl: String(d.logoUrl ?? "").trim() || null,
     rankingId,
+    repasse: validarRepasse(d.repasse),
   };
 }
 
@@ -127,6 +162,7 @@ export async function detalharLiga(id: string) {
       logoUrl: ligas.logoUrl,
       rankingId: ligas.rankingId,
       ranking: rankings.nome,
+      repasse: ligas.repasse,
     })
     .from(ligas)
     .leftJoin(rankings, eq(rankings.id, ligas.rankingId))
@@ -152,6 +188,9 @@ export async function detalharLiga(id: string) {
           dataInicio: torneios.dataInicio,
           local: torneios.local,
           status: torneios.status,
+          repasseFeitoEm: ligaEtapas.repasseFeitoEm,
+          repasseValor: ligaEtapas.repasseValor,
+          repasseObs: ligaEtapas.repasseObs,
         })
         .from(ligaEtapas)
         .innerJoin(torneios, eq(torneios.id, ligaEtapas.torneioId))
@@ -191,6 +230,8 @@ export async function detalharLiga(id: string) {
           )
       : [];
 
+  const financeiro = await financeiroEtapas(torneioIds);
+
   return {
     liga,
     temporadas: temporadas.map((t) => ({
@@ -199,6 +240,8 @@ export async function detalharLiga(id: string) {
         .filter((e) => e.temporadaId === t.id)
         .map((e) => ({
           ...e,
+          repasseValor: Number(e.repasseValor ?? 0),
+          financeiro: financeiro.get(e.torneioId) ?? { inscricoes: 0, pagas: 0, recebido: 0, aReceber: 0 },
           categorias: cats
             .filter((c) => c.torneioId === e.torneioId)
             .map((c) => ({
@@ -210,6 +253,51 @@ export async function detalharLiga(id: string) {
         })),
     })),
   };
+}
+
+/**
+ * Inscricoes por atleta de cada torneio (aprovadas ou pendentes; fila de espera e recusadas ficam fora):
+ * quantas, quantas pagas, valor recebido e a receber. Sem linha de pagamento vale o valor da categoria.
+ */
+async function financeiroEtapas(torneioIds: string[]) {
+  const mapa = new Map<string, { inscricoes: number; pagas: number; recebido: number; aReceber: number }>();
+  if (!torneioIds.length) return mapa;
+  const pago = sql`coalesce(${inscricaoPagamentos.pago}, false)`;
+  const valor = sql`coalesce(${inscricaoPagamentos.valorDevido}, ${categorias.valorInscricao}, 0)`;
+  const linhas = await db
+    .select({
+      torneioId: inscricoes.torneioId,
+      inscricoes: sql<number>`count(*)::int`,
+      pagas: sql<number>`(count(*) filter (where ${pago}))::int`,
+      recebido: sql<string>`coalesce(sum(${valor}) filter (where ${pago}), 0)`,
+      aReceber: sql<string>`coalesce(sum(${valor}) filter (where not ${pago}), 0)`,
+    })
+    .from(inscricoes)
+    .innerJoin(categorias, eq(categorias.id, inscricoes.categoriaId))
+    .innerJoin(equipeIntegrantes, eq(equipeIntegrantes.equipeId, inscricoes.equipeId))
+    .leftJoin(
+      inscricaoPagamentos,
+      and(eq(inscricaoPagamentos.inscricaoId, inscricoes.id), eq(inscricaoPagamentos.usuarioId, equipeIntegrantes.usuarioId))
+    )
+    .where(and(inArray(inscricoes.torneioId, torneioIds), inArray(inscricoes.status, ["APROVADA", "PENDENTE"])))
+    .groupBy(inscricoes.torneioId);
+  for (const l of linhas) {
+    mapa.set(l.torneioId, { inscricoes: l.inscricoes, pagas: l.pagas, recebido: Number(l.recebido), aReceber: Number(l.aReceber) });
+  }
+  return mapa;
+}
+
+/** Marca (data e total repassado) ou desfaz (data vazia) o repasse da etapa a arena sede. */
+export async function registrarRepasse(ligaId: string, etapaId: string, feitoEm: unknown, valor: unknown, obs: unknown) {
+  await garantirEtapa(ligaId, etapaId);
+  const data = String(feitoEm ?? "").trim();
+  if (data && !DATA.test(data)) throw new ErroLiga("Data do repasse inválida");
+  const total = Number(valor);
+  if (data && (!Number.isFinite(total) || total <= 0)) throw new ErroLiga("Informe o valor repassado");
+  await db
+    .update(ligaEtapas)
+    .set({ repasseFeitoEm: data || null, repasseValor: data ? total.toFixed(2) : null, repasseObs: String(obs ?? "").trim() || null })
+    .where(eq(ligaEtapas.id, etapaId));
 }
 
 /** Rankings para escolher o da liga. */

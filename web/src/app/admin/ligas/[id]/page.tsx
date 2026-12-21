@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { CalendarDays, Flag, MapPin, Medal, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, LinkButton, PageHeader, TorneioStatusBadge } from "@/components/admin/ui";
-import { LigaForm, type OpcaoRanking } from "@/components/admin/ligas/liga-form";
+import { LigaForm, repasseParaForm, type OpcaoRanking } from "@/components/admin/ligas/liga-form";
+import { RepasseLiga, type FinanceiroEtapa, type Repasse } from "@/components/admin/ligas/repasse";
+import { cn } from "@/lib/utils";
 import { campo, formatarData } from "@/components/admin/rankings/ranking-form";
 
 type CategoriaEtapa = { id: string; nome: string; genero: string; lancadaEm: string | null };
@@ -19,6 +21,10 @@ type Etapa = {
   dataInicio: string;
   local: string;
   status: string;
+  repasseFeitoEm: string | null;
+  repasseValor: number;
+  repasseObs: string | null;
+  financeiro: FinanceiroEtapa;
   categorias: CategoriaEtapa[];
 };
 type Temporada = { id: string; nome: string; ordem: number; etapas: Etapa[] };
@@ -30,6 +36,7 @@ type Liga = {
   logoUrl: string | null;
   rankingId: string | null;
   ranking: string | null;
+  repasse: Repasse | null;
 };
 type Dados = { liga: Liga; temporadas: Temporada[]; rankings: OpcaoRanking[] };
 type TorneioOpcao = { id: string; nome: string; dataInicio: string; local: string; status: string };
@@ -43,6 +50,7 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
   const [erro, setErro] = useState<string | null>(null);
   const [editando, setEditando] = useState(false);
   const [novaTemporada, setNovaTemporada] = useState(false);
+  const [aba, setAba] = useState<"etapas" | "repasse">("etapas");
 
   const carregar = useCallback(async () => {
     const res = await fetch(`/api/v1/admin/ligas/${id}`, { cache: "no-store" });
@@ -134,7 +142,13 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
         <Card className="p-4 sm:p-5">
           <LigaForm
             rankings={rankings}
-            inicial={{ nome: liga.nome, descricao: liga.descricao ?? "", logoUrl: liga.logoUrl ?? "", rankingId: liga.rankingId ?? "" }}
+            inicial={{
+              nome: liga.nome,
+              descricao: liga.descricao ?? "",
+              logoUrl: liga.logoUrl ?? "",
+              rankingId: liga.rankingId ?? "",
+              repasse: repasseParaForm(liga.repasse),
+            }}
             textoBotao="Salvar"
             onCancelar={() => setEditando(false)}
             onSalvar={async (d) => {
@@ -152,7 +166,33 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
         </Card>
       )}
 
-      {temporadas.length === 0 && !novaTemporada ? (
+      {temporadas.length > 0 && (
+        <div className="flex w-fit rounded-[10px] border border-line bg-white p-0.5" role="tablist">
+          {(["etapas", "repasse"] as const).map((a) => (
+            <button
+              key={a}
+              type="button"
+              role="tab"
+              aria-selected={aba === a}
+              onClick={() => setAba(a)}
+              className={cn("h-9 rounded-[8px] px-4 text-[13px] font-bold", aba === a ? "bg-ink text-white" : "text-ink-2 hover:bg-sand")}
+            >
+              {a === "etapas" ? "Etapas" : "Repasse"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {aba === "repasse" && temporadas.length > 0 ? (
+        <RepasseLiga
+          liga={liga.nome}
+          repasse={liga.repasse}
+          temporadas={temporadas}
+          onRegistrar={async (etapaId, feitoEm, valor, obs) => {
+            await acao({ acao: "repasse", etapaId, feitoEm, valor, obs });
+          }}
+        />
+      ) : temporadas.length === 0 && !novaTemporada ? (
         <EmptyState
           icon={<Flag />}
           title="Crie a primeira temporada"
@@ -176,7 +216,7 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
         ))
       )}
 
-      {novaTemporada ? (
+      {aba === "repasse" && temporadas.length > 0 ? null : novaTemporada ? (
         <NomeForm
           inicial={`Temporada ${temporadas.length + 1}`}
           textoBotao="Criar temporada"
