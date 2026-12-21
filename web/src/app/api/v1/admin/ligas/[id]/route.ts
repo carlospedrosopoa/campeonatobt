@@ -10,6 +10,7 @@ import {
   excluirLiga,
   excluirTemporada,
   opcoesRanking,
+  registrarRepasse,
   removerEtapa,
   renomearTemporada,
   torneiosDisponiveis,
@@ -35,7 +36,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   }
 }
 
-/** Body: { nome, descricao?, logoUrl?, rankingId? } */
+/** Body: { nome, descricao?, logoUrl?, rankingId?, repasse?: { arena, operacao, plataforma } } */
 export async function PUT(request: NextRequest, { params }: Ctx) {
   const acesso = await requireGlobalAdmin();
   if ("response" in acesso) return acesso.response;
@@ -65,6 +66,7 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
  *   torneios: torneios que ainda nao sao etapa
  *   criarTemporada (nome) | renomearTemporada (temporadaId, nome) | excluirTemporada (temporadaId)
  *   adicionarEtapa (temporadaId, torneioId, nivel?) | editarEtapa (etapaId, nivel?, temporadaId?) | removerEtapa (etapaId)
+ *   repasse (etapaId, feitoEm: AAAA-MM-DD ou vazio para desfazer, obs?)
  */
 export async function POST(request: NextRequest, { params }: Ctx) {
   const acesso = await requireGlobalAdmin();
@@ -81,6 +83,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     else if (b.acao === "excluirTemporada") await excluirTemporada(id, temporadaId);
     else if (b.acao === "editarEtapa") await atualizarEtapa(id, etapaId, { nivel: b.nivel, temporadaId: b.temporadaId });
     else if (b.acao === "removerEtapa") await removerEtapa(id, etapaId);
+    else if (b.acao === "repasse") await registrarRepasse(id, etapaId, b.feitoEm, b.obs);
     else return NextResponse.json({ error: "Ação inválida" }, { status: 400 });
     return NextResponse.json({ ok: true });
   } catch (e) {

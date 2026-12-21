@@ -682,6 +682,8 @@ export const rankingLancamentos = pgTable('ranking_lancamentos', {
 
 // Liga (circuito): temporadas com etapas; cada etapa e um torneio. A pontuacao fica no ranking da liga,
 // e a classificacao de uma temporada soma so os pontos das etapas dela.
+export type RepasseLiga = { arena: number; operacao: number; plataforma: number };
+
 export const ligas = pgTable('ligas', {
   id: uuid('id').defaultRandom().primaryKey(),
   nome: text('nome').notNull(),
@@ -689,6 +691,8 @@ export const ligas = pgTable('ligas', {
   descricao: text('descricao'),
   logoUrl: text('logo_url'),
   rankingId: uuid('ranking_id').references(() => rankings.id, { onDelete: 'set null' }),
+  // divisao de cada inscricao paga (R$ por atleta): arena sede, operacao/trofeus e plataforma
+  repasse: json('repasse').$type<RepasseLiga>(),
   criadoEm: timestamp('criado_em').defaultNow().notNull(),
   atualizadoEm: timestamp('atualizado_em').defaultNow().notNull(),
 });
@@ -709,5 +713,8 @@ export const ligaEtapas = pgTable('liga_etapas', {
   temporadaId: uuid('temporada_id').references(() => ligaTemporadas.id, { onDelete: 'cascade' }).notNull(),
   torneioId: uuid('torneio_id').references(() => torneios.id, { onDelete: 'cascade' }).notNull().unique(),
   nivel: text('nivel'),
+  // repasse a arena sede ja feito (data) e observacao (ex.: comprovante, ajuste)
+  repasseFeitoEm: date('repasse_feito_em'),
+  repasseObs: text('repasse_obs'),
   criadoEm: timestamp('criado_em').defaultNow().notNull(),
 });
