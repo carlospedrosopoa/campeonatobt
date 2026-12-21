@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { rankingAtletas, rankingCategorias, rankingLancamentos, rankings, torneios, usuarios } from "@/db/schema";
+import { categorias, rankingAtletas, rankingCategorias, rankingLancamentos, rankings, torneios, usuarios, type FaixaColocacao } from "@/db/schema";
 import { inscricoesService } from "@/services/inscricoes.service";
+import { ErroColocacao, FAIXAS, FAIXA_LABEL, calcularColocacaoFinal } from "@/services/colocacao-final.service";
 
 export class ErroRanking extends Error {
   constructor(
@@ -12,7 +13,14 @@ export class ErroRanking extends Error {
   }
 }
 
-export type DadosRanking = { nome: string; descricao?: string | null; janelaMeses: unknown; imagemUrl?: string | null };
+export type DadosRanking = {
+  nome: string;
+  descricao?: string | null;
+  janelaMeses: unknown;
+  imagemUrl?: string | null;
+  pontosColocacao?: Partial<Record<FaixaColocacao, unknown>> | null;
+};
+export type PontosColocacao = Partial<Record<FaixaColocacao, number>>;
 export type GeneroRanking = "MASCULINO" | "FEMININO" | "MISTO" | "LIVRE";
 export type AtletaPlay = { id: string; nome: string; email: string; telefone?: string | null; fotoUrl?: string | null };
 
@@ -43,7 +51,22 @@ function validar(d: DadosRanking) {
     descricao: String(d.descricao ?? "").trim() || null,
     janelaMeses,
     imagemUrl: String(d.imagemUrl ?? "").trim() || null,
+    pontosColocacao: validarPontosColocacao(d.pontosColocacao),
   };
+}
+
+/** Tabela de pontos por faixa: campo vazio fica fora; tudo vazio = ranking sem pontuacao automatica. */
+function validarPontosColocacao(p: DadosRanking["pontosColocacao"]): PontosColocacao | null {
+  if (!p || typeof p !== "object") return null;
+  const tabela: PontosColocacao = {};
+  for (const faixa of FAIXAS) {
+    const v = p[faixa];
+    if (v == null || String(v).trim() === "") continue;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 0) throw new ErroRanking(`Pontos de ${FAIXA_LABEL[faixa]}: use um número inteiro, zero ou mais`);
+    tabela[faixa] = n;
+  }
+  return Object.keys(tabela).length ? tabela : null;
 }
 
 function pontosValidos(p: unknown) {
@@ -168,6 +191,7 @@ export async function detalharRanking(id: string) {
       descricao: rankings.descricao,
       janelaMeses: rankings.janelaMeses,
       imagemUrl: rankings.imagemUrl,
+      pontosColocacao: rankings.pontosColocacao,
     })
     .from(rankings)
     .where(eq(rankings.id, id))
@@ -207,6 +231,8 @@ export async function detalharRanking(id: string) {
       dataReferencia: rankingLancamentos.dataReferencia,
       observacao: rankingLancamentos.observacao,
       torneio: torneios.nome,
+      torneioCategoriaId: rankingLancamentos.torneioCategoriaId,
+      colocacao: rankingLancamentos.colocacao,
       criadoEm: rankingLancamentos.criadoEm,
     })
     .from(rankingLancamentos)
@@ -328,4 +354,149 @@ export async function lancarPontos(params: {
 
 export async function excluirLancamento(rankingId: string, lancamentoId: string) {
   await db.delete(rankingLancamentos).where(and(eq(rankingLancamentos.rankingId, rankingId), eq(rankingLancamentos.id, lancamentoId)));
+}
+
+/** Torneios recentes com as categorias, marcando as que ja foram lancadas neste ranking. */
+export async function listarTorneiosParaLancar(rankingId: string) {
+  await garantirRanking(rankingId);
+  const lista = await db
+    .select({ id: torneios.id, nome: torneios.nome, dataInicio: torneios.dataInicio, status: torneios.status })
+    .from(torneios)
+    .where(and(eq(torneios.demo, false), ne(torneios.status, "CANCELADO")))
+    .orderBy(desc(torneios.dataInicio))
+    .limit(60);
+  const ids = lista.map((t) => t.id);
+  const cats = ids.length
+    ? await db
+        .select({ id: categorias.id, torneioId: categorias.torneioId, nome: categorias.nome, genero: categorias.genero })
+        .from(categorias)
+        .where(inArray(categorias.torneioId, ids))
+        .orderBy(asc(categorias.nome))
+    : [];
+  const lancadas = await db
+    .selectDistinct({ torneioCategoriaId: rankingLancamentos.torneioCategoriaId, categoria: rankingCategorias.nome })
+    .from(rankingLancamentos)
+    .innerJoin(rankingCategorias, eq(rankingCategorias.id, rankingLancamentos.categoriaId))
+    .where(and(eq(rankingLancamentos.rankingId, rankingId), eq(rankingLancamentos.tipo, "TORNEIO")));
+  const lancadaEm = new Map(lancadas.map((l) => [l.torneioCategoriaId, l.categoria]));
+  return lista.map((t) => ({
+    ...t,
+    categorias: cats
+      .filter((c) => c.torneioId === t.id)
+      .map((c) => ({ id: c.id, nome: c.nome, genero: c.genero, lancadaEm: lancadaEm.get(c.id) ?? null })),
+  }));
+}
+
+/**
+ * Pontos que a categoria do torneio gera na categoria do ranking, pela colocacao final e pela tabela do ranking.
+ * Cada atleta da dupla recebe os pontos da faixa; faixa sem valor na tabela vale 0 (fica registrada a participacao).
+ */
+export async function previaTorneio(rankingId: string, rankingCategoriaId: string, torneioCategoriaId: string) {
+  await garantirCategoria(rankingId, rankingCategoriaId);
+  const [r] = await db.select({ pontos: rankings.pontosColocacao }).from(rankings).where(eq(rankings.id, rankingId)).limit(1);
+  const tabela = r?.pontos ?? null;
+  if (!tabela) throw new ErroRanking("Defina a tabela de pontos por colocação no ranking (Editar) antes de lançar torneios");
+  const [rankingCategoria] = await db
+    .select({ nome: rankingCategorias.nome, genero: rankingCategorias.genero })
+    .from(rankingCategorias)
+    .where(eq(rankingCategorias.id, rankingCategoriaId))
+    .limit(1);
+
+  let colocacao;
+  try {
+    colocacao = await calcularColocacaoFinal(torneioCategoriaId);
+  } catch (e) {
+    if (e instanceof ErroColocacao) throw new ErroRanking(e.message);
+    throw e;
+  }
+
+  const linhas = colocacao.equipes.flatMap((eq_) =>
+    eq_.atletas.map((a) => ({ usuarioId: a.usuarioId, nome: a.nome, equipeId: eq_.equipeId, faixa: eq_.faixa, pontos: tabela[eq_.faixa] ?? 0 }))
+  );
+
+  const avisos: string[] = [];
+  if (rankingCategoria?.genero && rankingCategoria.genero !== colocacao.genero) {
+    avisos.push(`A categoria do torneio é ${colocacao.genero.toLowerCase()} e a do ranking é ${rankingCategoria.genero.toLowerCase()}.`);
+  }
+  const usuarioIds = linhas.map((l) => l.usuarioId);
+  if (usuarioIds.length) {
+    const outras = await db
+      .select({ usuarioId: rankingAtletas.usuarioId, categoria: rankingCategorias.nome })
+      .from(rankingAtletas)
+      .innerJoin(rankingCategorias, eq(rankingCategorias.id, rankingAtletas.categoriaId))
+      .where(
+        and(
+          eq(rankingAtletas.rankingId, rankingId),
+          ne(rankingAtletas.categoriaId, rankingCategoriaId),
+          inArray(rankingAtletas.usuarioId, usuarioIds)
+        )
+      );
+    for (const o of outras) {
+      const nome = linhas.find((l) => l.usuarioId === o.usuarioId)?.nome;
+      avisos.push(`${nome} também está em ${o.categoria} neste ranking.`);
+    }
+  }
+
+  const [anterior] = await db
+    .select({ categoria: rankingCategorias.nome })
+    .from(rankingLancamentos)
+    .innerJoin(rankingCategorias, eq(rankingCategorias.id, rankingLancamentos.categoriaId))
+    .where(and(eq(rankingLancamentos.rankingId, rankingId), eq(rankingLancamentos.torneioCategoriaId, torneioCategoriaId)))
+    .limit(1);
+
+  return {
+    torneio: colocacao.torneioNome,
+    categoria: colocacao.categoriaNome,
+    dataReferencia: colocacao.dataTorneio,
+    rankingCategoria: rankingCategoria?.nome ?? "",
+    jaLancadoEm: anterior?.categoria ?? null,
+    linhas,
+    avisos,
+  };
+}
+
+/**
+ * Lanca (ou relanca) os pontos da categoria do torneio: apaga os lancamentos TORNEIO que ela ja gerou neste ranking
+ * e grava os novos com a data do torneio. Atleta que ainda nao estava na categoria do ranking entra nela.
+ */
+export async function lancarTorneio(params: {
+  rankingId: string;
+  rankingCategoriaId: string;
+  torneioCategoriaId: string;
+  criadoPorId: string | null;
+}) {
+  const previa = await previaTorneio(params.rankingId, params.rankingCategoriaId, params.torneioCategoriaId);
+  const [cat] = await db.select({ torneioId: categorias.torneioId }).from(categorias).where(eq(categorias.id, params.torneioCategoriaId)).limit(1);
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(rankingLancamentos)
+      .where(
+        and(
+          eq(rankingLancamentos.rankingId, params.rankingId),
+          eq(rankingLancamentos.torneioCategoriaId, params.torneioCategoriaId),
+          eq(rankingLancamentos.tipo, "TORNEIO")
+        )
+      );
+    if (previa.linhas.length === 0) return;
+    await tx
+      .insert(rankingAtletas)
+      .values(previa.linhas.map((l) => ({ rankingId: params.rankingId, categoriaId: params.rankingCategoriaId, usuarioId: l.usuarioId })))
+      .onConflictDoNothing();
+    await tx.insert(rankingLancamentos).values(
+      previa.linhas.map((l) => ({
+        rankingId: params.rankingId,
+        categoriaId: params.rankingCategoriaId,
+        usuarioId: l.usuarioId,
+        tipo: "TORNEIO" as const,
+        pontos: l.pontos,
+        dataReferencia: previa.dataReferencia,
+        observacao: `${previa.torneio} · ${previa.categoria} · ${FAIXA_LABEL[l.faixa]}`,
+        torneioId: cat?.torneioId ?? null,
+        torneioCategoriaId: params.torneioCategoriaId,
+        colocacao: l.faixa,
+        criadoPorId: params.criadoPorId,
+      }))
+    );
+  });
+  return { lancados: previa.linhas.length };
 }

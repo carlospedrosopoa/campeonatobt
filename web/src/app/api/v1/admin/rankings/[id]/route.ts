@@ -11,6 +11,9 @@ import {
   excluirLancamento,
   excluirRanking,
   lancarPontos,
+  lancarTorneio,
+  listarTorneiosParaLancar,
+  previaTorneio,
   removerAtleta,
 } from "@/services/rankings.service";
 
@@ -33,7 +36,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   }
 }
 
-/** Body: { nome, descricao?, janelaMeses, imagemUrl? } */
+/** Body: { nome, descricao?, janelaMeses, imagemUrl?, pontosColocacao? } */
 export async function PUT(request: NextRequest, { params }: Ctx) {
   const acesso = await requireGlobalAdmin();
   if ("response" in acesso) return acesso.response;
@@ -64,6 +67,8 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
  *   adicionarAtleta (categoriaId, atleta do Play, pontosIniciais?, observacao?, dataReferencia?)
  *   removerAtleta (categoriaId, usuarioId) | lancar (categoriaId, usuarioId, pontos, observacao, dataReferencia?)
  *   excluirLancamento (lancamentoId)
+ *   torneios: torneios recentes e categorias para lancar
+ *   previaTorneio | lancarTorneio (categoriaId do ranking, torneioCategoriaId): pontos pela colocacao final
  */
 export async function POST(request: NextRequest, { params }: Ctx) {
   const acesso = await requireGlobalAdmin();
@@ -74,6 +79,12 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     const adminId = String((acesso.user as { id?: string }).id ?? "") || null;
     const categoriaId = String(b.categoriaId ?? "");
     if (b.acao === "criarCategoria") return NextResponse.json(await criarCategoria(id, b.nome, b.genero));
+    if (b.acao === "torneios") return NextResponse.json(await listarTorneiosParaLancar(id));
+    const torneioCategoriaId = String(b.torneioCategoriaId ?? "");
+    if (b.acao === "previaTorneio") return NextResponse.json(await previaTorneio(id, categoriaId, torneioCategoriaId));
+    if (b.acao === "lancarTorneio") {
+      return NextResponse.json(await lancarTorneio({ rankingId: id, rankingCategoriaId: categoriaId, torneioCategoriaId, criadoPorId: adminId }));
+    }
     if (b.acao === "adicionarAtleta") {
       return NextResponse.json(
         await adicionarAtleta({
