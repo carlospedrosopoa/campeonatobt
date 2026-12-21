@@ -3,8 +3,23 @@
 import { useState } from "react";
 import { ImageUpload } from "@/components/ui/image-upload";
 import { Alert, Button } from "@/components/admin/ui";
+import type { FaixaColocacao } from "@/db/schema";
+import { FAIXAS, FAIXA_LABEL } from "@/lib/faixas-colocacao";
 
-export type DadosRankingForm = { nome: string; descricao: string; janelaMeses: string; imagemUrl: string };
+export type DadosRankingForm = {
+  nome: string;
+  descricao: string;
+  janelaMeses: string;
+  imagemUrl: string;
+  pontosColocacao: Partial<Record<FaixaColocacao, string>>;
+};
+
+/** Tabela de pontos gravada (numeros) para os campos do formulario (texto). */
+export function pontosParaForm(p: Partial<Record<FaixaColocacao, number>> | null | undefined) {
+  const r: Partial<Record<FaixaColocacao, string>> = {};
+  for (const f of FAIXAS) if (p?.[f] != null) r[f] = String(p[f]);
+  return r;
+}
 
 export const campo = "h-10 w-full rounded-[10px] border border-line bg-white px-3 text-sm font-semibold text-ink";
 const rotulo = "text-[13px] font-bold text-ink";
@@ -26,6 +41,7 @@ export function RankingForm({
     descricao: inicial?.descricao ?? "",
     janelaMeses: inicial?.janelaMeses ?? "12",
     imagemUrl: inicial?.imagemUrl ?? "",
+    pontosColocacao: inicial?.pontosColocacao ?? {},
   });
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -67,6 +83,27 @@ export function RankingForm({
           </span>
           <span className="block text-xs text-muted">O ranking permanente soma todos os pontos, sem prazo.</span>
         </label>
+        <fieldset className="space-y-1">
+          <legend className={rotulo}>Pontos por colocação nos torneios</legend>
+          <div className="grid grid-cols-3 gap-2 lg:grid-cols-6">
+            {FAIXAS.map((f) => (
+              <label key={f} className="block space-y-0.5">
+                <span className="block text-xs font-semibold text-ink-2">{FAIXA_LABEL[f]}</span>
+                <input
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  className={campo}
+                  value={dados.pontosColocacao[f] ?? ""}
+                  onChange={(e) => setDados({ ...dados, pontosColocacao: { ...dados.pontosColocacao, [f]: e.target.value } })}
+                />
+              </label>
+            ))}
+          </div>
+          <span className="block text-xs text-muted">
+            Cada atleta da dupla recebe os pontos da fase em que terminou. Faixa em branco vale 0; tudo em branco = sem pontuação automática.
+          </span>
+        </fieldset>
         <label className="block space-y-1">
           <span className={rotulo}>Descrição (opcional)</span>
           <textarea

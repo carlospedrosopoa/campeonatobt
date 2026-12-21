@@ -2,13 +2,22 @@
 
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Medal, Pencil, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { Medal, Pencil, Plus, Trash2, Trophy, UserPlus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, GENERO_LABEL, PageHeader } from "@/components/admin/ui";
-import { RankingForm, campo, formatarData, rotuloJanela } from "@/components/admin/rankings/ranking-form";
+import { RankingForm, campo, formatarData, pontosParaForm, rotuloJanela } from "@/components/admin/rankings/ranking-form";
+import type { FaixaColocacao } from "@/db/schema";
+import { FAIXAS, FAIXA_LABEL } from "@/lib/faixas-colocacao";
 
 type Genero = "MASCULINO" | "FEMININO" | "MISTO" | "LIVRE";
-type Ranking = { id: string; nome: string; descricao: string | null; janelaMeses: number; imagemUrl: string | null };
+type Ranking = {
+  id: string;
+  nome: string;
+  descricao: string | null;
+  janelaMeses: number;
+  imagemUrl: string | null;
+  pontosColocacao: Partial<Record<FaixaColocacao, number>> | null;
+};
 type Atleta = { usuarioId: string; nome: string; fotoUrl: string | null; permanente: number; entrada: number };
 type Lancamento = {
   id: string;
@@ -19,6 +28,8 @@ type Lancamento = {
   dataReferencia: string;
   observacao: string | null;
   torneio: string | null;
+  torneioCategoriaId: string | null;
+  colocacao: FaixaColocacao | null;
 };
 type Categoria = { id: string; nome: string; genero: Genero | null; atletas: Atleta[]; lancamentos: Lancamento[] };
 type Dados = { ranking: Ranking; inicioEntrada: string; categorias: Categoria[] };
@@ -52,14 +63,37 @@ function Avatar({ nome, fotoUrl }: { nome: string; fotoUrl: string | null }) {
   );
 }
 
-/** Ordena pelo criterio (empate: o outro criterio, depois nome) e numera; empate total divide a posicao. */
-function classificar(atletas: Atleta[], criterio: Criterio) {
+/** Desempate pelos torneios que contam no criterio: melhor colocacao, numero de etapas e etapa mais recente. */
+function desempateTorneios(lancamentos: Lancamento[], usuarioId: string, desde: string | null) {
+  const torneios = lancamentos.filter(
+    (l) => l.usuarioId === usuarioId && l.tipo === "TORNEIO" && l.colocacao && (!desde || l.dataReferencia >= desde)
+  );
+  return {
+    melhor: Math.min(FAIXAS.length, ...torneios.map((l) => FAIXAS.indexOf(l.colocacao!))),
+    etapas: torneios.length,
+    ultima: torneios.reduce((m, l) => (l.dataReferencia > m ? l.dataReferencia : m), ""),
+  };
+}
+
+/**
+ * Ordena pelo criterio; empate: melhor colocacao em torneio, mais etapas, etapa mais recente, o outro criterio, nome.
+ * Empate em tudo (menos o nome) divide a posicao.
+ */
+function classificar(atletas: Atleta[], criterio: Criterio, lancamentos: Lancamento[], inicioEntrada: string) {
   const outro: Criterio = criterio === "entrada" ? "permanente" : "entrada";
-  const ordenados = [...atletas].sort((a, b) => b[criterio] - a[criterio] || b[outro] - a[outro] || a.nome.localeCompare(b.nome, "pt-BR"));
+  const desde = criterio === "entrada" ? inicioEntrada : null;
+  const comDesempate = atletas.map((a) => ({ ...a, d: desempateTorneios(lancamentos, a.usuarioId, desde) }));
+  const comparar = (a: (typeof comDesempate)[number], b: (typeof comDesempate)[number]) =>
+    b[criterio] - a[criterio] ||
+    a.d.melhor - b.d.melhor ||
+    b.d.etapas - a.d.etapas ||
+    b.d.ultima.localeCompare(a.d.ultima) ||
+    b[outro] - a[outro];
+  const ordenados = comDesempate.sort((a, b) => comparar(a, b) || a.nome.localeCompare(b.nome, "pt-BR"));
   let posicao = 0;
   return ordenados.map((a, i) => {
     const ant = ordenados[i - 1];
-    if (!ant || ant[criterio] !== a[criterio] || ant[outro] !== a[outro]) posicao = i + 1;
+    if (!ant || comparar(ant, a) !== 0) posicao = i + 1;
     return { ...a, posicao };
   });
 }
@@ -74,6 +108,7 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
   const [formCategoria, setFormCategoria] = useState<"nova" | "editar" | null>(null);
   const [adicionando, setAdicionando] = useState(false);
   const [lancandoPara, setLancandoPara] = useState<string | null>(null);
+  const [lancandoTorneio, setLancandoTorneio] = useState(false);
   const [criterio, setCriterio] = useState<Criterio>("entrada");
 
   const carregar = useCallback(async () => {
@@ -96,7 +131,10 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
     return dados.categorias.find((c) => c.id === categoriaId) ?? dados.categorias[0] ?? null;
   }, [dados, categoriaId]);
 
-  const classificacao = useMemo(() => (categoria ? classificar(categoria.atletas, criterio) : []), [categoria, criterio]);
+  const classificacao = useMemo(
+    () => (categoria && dados ? classificar(categoria.atletas, criterio, categoria.lancamentos, dados.inicioEntrada) : []),
+    [categoria, criterio, dados]
+  );
 
   async function acao(body: Record<string, unknown>) {
     const res = await fetch(`/api/v1/admin/rankings/${id}`, {
@@ -123,6 +161,7 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
     setCategoriaId(cid);
     setAdicionando(false);
     setLancandoPara(null);
+    setLancandoTorneio(false);
     setFormCategoria(null);
   }
 
@@ -140,6 +179,13 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
         description={
           <>
             Entrada: pontos dos {rotuloJanela(ranking.janelaMeses)} (desde {formatarData(inicioEntrada)}) · Permanente: todos os pontos
+            <span className="block">
+              {ranking.pontosColocacao
+                ? `Torneios: ${FAIXAS.filter((f) => ranking.pontosColocacao?.[f] != null)
+                    .map((f) => `${FAIXA_LABEL[f]} ${ranking.pontosColocacao![f]}`)
+                    .join(" · ")}`
+                : "Sem pontos por colocação em torneios (defina em Editar)"}
+            </span>
             {ranking.descricao && <span className="block text-muted">{ranking.descricao}</span>}
           </>
         }
@@ -176,6 +222,7 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
               descricao: ranking.descricao ?? "",
               janelaMeses: String(ranking.janelaMeses),
               imagemUrl: ranking.imagemUrl ?? "",
+              pontosColocacao: pontosParaForm(ranking.pontosColocacao),
             }}
             textoBotao="Salvar"
             onCancelar={() => setEditando(false)}
@@ -287,6 +334,11 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
                         </button>
                       ))}
                     </div>
+                    {!lancandoTorneio && (
+                      <Button icon={<Trophy />} onClick={() => setLancandoTorneio(true)}>
+                        Lançar torneio
+                      </Button>
+                    )}
                     {!adicionando && (
                       <Button variant="primary" icon={<UserPlus />} onClick={() => setAdicionando(true)}>
                         Adicionar atleta
@@ -308,6 +360,20 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
                   </>
                 }
               />
+              {lancandoTorneio && (
+                <LancarTorneio
+                  key={categoria.id}
+                  rankingId={id}
+                  categoriaId={categoria.id}
+                  categoriaNome={categoria.nome}
+                  temTabela={!!ranking.pontosColocacao}
+                  onCancelar={() => setLancandoTorneio(false)}
+                  onLancado={async () => {
+                    setLancandoTorneio(false);
+                    await carregar();
+                  }}
+                />
+              )}
               {adicionando && (
                 <AdicionarAtleta
                   onCancelar={() => setAdicionando(false)}
@@ -395,6 +461,7 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-bold text-ink">{l.atleta}</span>
                             <Badge tone={TIPO[l.tipo].tone}>{TIPO[l.tipo].label}</Badge>
+                            {l.colocacao && <Badge tone="neutral">{FAIXA_LABEL[l.colocacao]}</Badge>}
                             {!naEntrada && <Badge tone="warning">Só permanente</Badge>}
                           </div>
                           {(l.observacao || l.torneio) && <p className="text-[13px] text-ink-2">{l.observacao || l.torneio}</p>}
@@ -656,5 +723,180 @@ function LancarPontos({
         </div>
       </div>
     </form>
+  );
+}
+
+type TorneioLista = {
+  id: string;
+  nome: string;
+  dataInicio: string;
+  categorias: { id: string; nome: string; genero: Genero; lancadaEm: string | null }[];
+};
+type Previa = {
+  torneio: string;
+  categoria: string;
+  dataReferencia: string;
+  rankingCategoria: string;
+  jaLancadoEm: string | null;
+  linhas: { usuarioId: string; nome: string; equipeId: string; faixa: FaixaColocacao; pontos: number }[];
+  avisos: string[];
+};
+
+/** Escolhe a categoria de um torneio, mostra os pontos pela colocacao final e lanca (ou relanca) no ranking. */
+function LancarTorneio({
+  rankingId,
+  categoriaId,
+  categoriaNome,
+  temTabela,
+  onCancelar,
+  onLancado,
+}: {
+  rankingId: string;
+  categoriaId: string;
+  categoriaNome: string;
+  temTabela: boolean;
+  onCancelar: () => void;
+  onLancado: () => Promise<void>;
+}) {
+  const [torneios, setTorneios] = useState<TorneioLista[] | null>(null);
+  const [torneioId, setTorneioId] = useState("");
+  const [torneioCategoriaId, setTorneioCategoriaId] = useState("");
+  const [previa, setPrevia] = useState<Previa | null>(null);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const post = useCallback(
+    async (body: Record<string, unknown>) => {
+      const res = await fetch(`/api/v1/admin/rankings/${rankingId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, categoriaId }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "Não foi possível carregar");
+      return data;
+    },
+    [rankingId, categoriaId]
+  );
+
+  useEffect(() => {
+    if (!temTabela) return;
+    post({ acao: "torneios" })
+      .then(setTorneios)
+      .catch((e) => setErro(e.message));
+  }, [post, temTabela]);
+
+  useEffect(() => {
+    setPrevia(null);
+    setErro(null);
+    if (!torneioCategoriaId) return;
+    setCarregando(true);
+    post({ acao: "previaTorneio", torneioCategoriaId })
+      .then(setPrevia)
+      .catch((e) => setErro(e.message))
+      .finally(() => setCarregando(false));
+  }, [post, torneioCategoriaId]);
+
+  const torneio = torneios?.find((t) => t.id === torneioId);
+  const duplas = previa
+    ? Array.from(new Set(previa.linhas.map((l) => l.equipeId))).map((equipeId) => {
+        const atletas = previa.linhas.filter((l) => l.equipeId === equipeId);
+        return { equipeId, faixa: atletas[0].faixa, pontos: atletas[0].pontos, nomes: atletas.map((a) => a.nome).join(" / ") };
+      })
+    : [];
+
+  return (
+    <div className="space-y-3 border-b border-line bg-sand p-4 sm:px-5">
+      <p className="text-sm font-bold text-ink">Lançar pontos de um torneio em {categoriaNome}</p>
+      {!temTabela && <Alert>Defina a tabela de pontos por colocação (Editar, no topo da página) antes de lançar torneios.</Alert>}
+      {erro && <Alert>{erro}</Alert>}
+      {temTabela && (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <select
+            className={campo}
+            value={torneioId}
+            onChange={(e) => {
+              setTorneioId(e.target.value);
+              setTorneioCategoriaId("");
+            }}
+            aria-label="Torneio"
+          >
+            <option value="">{torneios ? "Escolha o torneio" : "Carregando torneios…"}</option>
+            {torneios?.map((t) => (
+              <option key={t.id} value={t.id}>
+                {formatarData(String(t.dataInicio).slice(0, 10))} · {t.nome}
+              </option>
+            ))}
+          </select>
+          <select
+            className={campo}
+            value={torneioCategoriaId}
+            onChange={(e) => setTorneioCategoriaId(e.target.value)}
+            disabled={!torneio}
+            aria-label="Categoria do torneio"
+          >
+            <option value="">Escolha a categoria</option>
+            {torneio?.categorias.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome}
+                {c.lancadaEm ? ` (já lançada em ${c.lancadaEm})` : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {carregando && <p className="text-sm text-muted">Calculando a colocação final…</p>}
+      {previa && (
+        <div className="space-y-2">
+          {previa.jaLancadoEm && (
+            <Alert>
+              Esta categoria já foi lançada em {previa.jaLancadoEm}. Lançar de novo substitui aqueles pontos pelos de agora.
+            </Alert>
+          )}
+          {previa.avisos.map((a) => (
+            <p key={a} className="text-[13px] font-semibold text-amber-800">
+              {a}
+            </p>
+          ))}
+          <p className="text-xs text-muted">
+            {previa.torneio} · {previa.categoria} · pontos com data de {formatarData(previa.dataReferencia)} · cada atleta da dupla recebe os pontos
+          </p>
+          <ul className="divide-y divide-line rounded-[10px] border border-line bg-white">
+            {duplas.map((d) => (
+              <li key={d.equipeId} className="flex items-center gap-3 px-3 py-2">
+                <span className="w-28 shrink-0 text-xs font-bold uppercase tracking-[0.04em] text-ink-2">{FAIXA_LABEL[d.faixa]}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{d.nomes}</span>
+                <span className="font-display text-lg font-bold text-[#17663f]">+{d.pontos}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="flex gap-2">
+        {previa && (
+          <Button
+            variant="primary"
+            disabled={carregando}
+            onClick={async () => {
+              setCarregando(true);
+              setErro(null);
+              try {
+                await post({ acao: "lancarTorneio", torneioCategoriaId });
+                await onLancado();
+              } catch (e: any) {
+                setErro(e.message);
+              } finally {
+                setCarregando(false);
+              }
+            }}
+          >
+            {previa.jaLancadoEm ? "Relançar pontos" : `Lançar ${previa.linhas.length} atletas`}
+          </Button>
+        )}
+        <Button variant="ghost" onClick={onCancelar}>
+          Fechar
+        </Button>
+      </div>
+    </div>
   );
 }

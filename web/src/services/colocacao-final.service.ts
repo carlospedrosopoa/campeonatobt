@@ -1,0 +1,116 @@
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { categorias, equipeIntegrantes, partidas, torneios, usuarios, type FaixaColocacao } from "@/db/schema";
+import { FAIXAS } from "@/lib/faixas-colocacao";
+
+export { FAIXAS, FAIXA_LABEL } from "@/lib/faixas-colocacao";
+
+// quem perde o jogo desta fase termina nesta faixa (o 3o lugar, se houver, fica todo na faixa da semi)
+const FAIXA_DO_PERDEDOR: Record<string, FaixaColocacao> = {
+  FINAL: "VICE",
+  TERCEIRO_LUGAR: "SEMI",
+  SEMI: "SEMI",
+  QUARTAS: "QUARTAS",
+  OITAVAS: "OITAVAS",
+};
+
+export class ErroColocacao extends Error {}
+
+export type ColocacaoEquipe = {
+  equipeId: string;
+  faixa: FaixaColocacao;
+  atletas: { usuarioId: string; nome: string }[];
+};
+
+export type ColocacaoFinal = {
+  torneioId: string;
+  torneioNome: string;
+  categoriaId: string;
+  categoriaNome: string;
+  genero: string;
+  dataTorneio: string;
+  equipes: ColocacaoEquipe[];
+};
+
+/**
+ * Colocacao final por faixa numa categoria de grupos + mata-mata: campeao e vice saem da final,
+ * cada dupla eliminada no mata-mata fica na faixa da fase em que caiu e quem nao passou dos grupos fica em GRUPOS.
+ * So vale com a final encerrada; amistosos nao contam.
+ */
+export async function calcularColocacaoFinal(categoriaId: string): Promise<ColocacaoFinal> {
+  const [cat] = await db
+    .select({
+      id: categorias.id,
+      nome: categorias.nome,
+      genero: categorias.genero,
+      torneioId: torneios.id,
+      torneioNome: torneios.nome,
+      dataInicio: torneios.dataInicio,
+    })
+    .from(categorias)
+    .innerJoin(torneios, eq(torneios.id, categorias.torneioId))
+    .where(eq(categorias.id, categoriaId))
+    .limit(1);
+  if (!cat) throw new ErroColocacao("Categoria do torneio não encontrada");
+
+  const jogos = await db
+    .select({
+      fase: partidas.fase,
+      status: partidas.status,
+      equipeAId: partidas.equipeAId,
+      equipeBId: partidas.equipeBId,
+      vencedorId: partidas.vencedorId,
+    })
+    .from(partidas)
+    .where(and(eq(partidas.categoriaId, categoriaId), eq(partidas.amistoso, false)))
+    .orderBy(asc(partidas.criadoEm));
+
+  const encerrado = (j: (typeof jogos)[number]) => (j.status === "FINALIZADA" || j.status === "WO") && !!j.vencedorId;
+  const final = jogos.find((j) => j.fase === "FINAL");
+  if (!final) throw new ErroColocacao("Esta categoria não tem final (a pontuação por colocação vale para grupos + mata-mata)");
+  if (!encerrado(final)) throw new ErroColocacao("A final desta categoria ainda não terminou");
+
+  const faixaPorEquipe = new Map<string, FaixaColocacao>();
+  const ordem = (f: FaixaColocacao) => FAIXAS.indexOf(f);
+  const marcar = (equipeId: string, faixa: FaixaColocacao) => {
+    const atual = faixaPorEquipe.get(equipeId);
+    if (!atual || ordem(faixa) < ordem(atual)) faixaPorEquipe.set(equipeId, faixa);
+  };
+
+  for (const j of jogos) {
+    marcar(j.equipeAId, "GRUPOS");
+    marcar(j.equipeBId, "GRUPOS");
+    const faixaPerdedor = FAIXA_DO_PERDEDOR[j.fase];
+    if (!faixaPerdedor || !encerrado(j)) continue;
+    const perdedor = j.vencedorId === j.equipeAId ? j.equipeBId : j.equipeAId;
+    marcar(perdedor, faixaPerdedor);
+    if (j.fase === "FINAL") marcar(j.vencedorId!, "CAMPEAO");
+  }
+
+  const equipeIds = Array.from(faixaPorEquipe.keys());
+  const integrantes = equipeIds.length
+    ? await db
+        .select({ equipeId: equipeIntegrantes.equipeId, usuarioId: usuarios.id, nome: usuarios.nome })
+        .from(equipeIntegrantes)
+        .innerJoin(usuarios, eq(usuarios.id, equipeIntegrantes.usuarioId))
+        .where(inArray(equipeIntegrantes.equipeId, equipeIds))
+    : [];
+
+  const equipes = equipeIds
+    .map((equipeId) => ({
+      equipeId,
+      faixa: faixaPorEquipe.get(equipeId)!,
+      atletas: integrantes.filter((i) => i.equipeId === equipeId).map(({ usuarioId, nome }) => ({ usuarioId, nome })),
+    }))
+    .sort((a, b) => ordem(a.faixa) - ordem(b.faixa) || (a.atletas[0]?.nome ?? "").localeCompare(b.atletas[0]?.nome ?? "", "pt-BR"));
+
+  return {
+    torneioId: cat.torneioId,
+    torneioNome: cat.torneioNome,
+    categoriaId: cat.id,
+    categoriaNome: cat.nome,
+    genero: cat.genero,
+    dataTorneio: String(cat.dataInicio).slice(0, 10),
+    equipes,
+  };
+}

@@ -627,10 +627,15 @@ export const rankings = pgTable('rankings', {
   descricao: text('descricao'),
   janelaMeses: integer('janela_meses').default(12).notNull(),
   imagemUrl: text('imagem_url'),
+  // pontos por faixa de colocacao nos torneios (null = ranking sem pontuacao automatica)
+  pontosColocacao: json('pontos_colocacao').$type<Partial<Record<FaixaColocacao, number>>>(),
   criadoPorId: uuid('criado_por_id').references(() => usuarios.id),
   criadoEm: timestamp('criado_em').defaultNow().notNull(),
   atualizadoEm: timestamp('atualizado_em').defaultNow().notNull(),
 });
+
+// faixa de colocacao final numa categoria de grupos + mata-mata (quem caiu na semi = SEMI etc.)
+export type FaixaColocacao = "CAMPEAO" | "VICE" | "SEMI" | "QUARTAS" | "OITAVAS" | "GRUPOS";
 
 export const rankingCategorias = pgTable('ranking_categorias', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -659,13 +664,16 @@ export const rankingLancamentos = pgTable('ranking_lancamentos', {
   rankingId: uuid('ranking_id').references(() => rankings.id, { onDelete: 'cascade' }).notNull(),
   categoriaId: uuid('categoria_id').references(() => rankingCategorias.id, { onDelete: 'cascade' }).notNull(),
   usuarioId: uuid('usuario_id').references(() => usuarios.id).notNull(),
-  // INICIAL: pontuacao de entrada; MANUAL: ajuste do gestor; TORNEIO: gerado por regra de torneio (proxima fase)
+  // INICIAL: pontuacao de entrada; MANUAL: ajuste do gestor; TORNEIO: gerado pela colocacao num torneio
   tipo: text('tipo').$type<"INICIAL" | "MANUAL" | "TORNEIO">().default('MANUAL').notNull(),
   pontos: integer('pontos').notNull(),
   // dia que vale o ponto (dia do torneio); decide se ainda conta no ranking de entrada
   dataReferencia: date('data_referencia').defaultNow().notNull(),
   observacao: text('observacao'),
   torneioId: uuid('torneio_id').references(() => torneios.id, { onDelete: 'set null' }),
+  // TORNEIO: categoria do torneio que gerou o ponto (relancar substitui os pontos dela) e a faixa alcancada
+  torneioCategoriaId: uuid('torneio_categoria_id').references(() => categorias.id, { onDelete: 'set null' }),
+  colocacao: text('colocacao').$type<FaixaColocacao>(),
   criadoPorId: uuid('criado_por_id').references(() => usuarios.id),
   criadoEm: timestamp('criado_em').defaultNow().notNull(),
 });
