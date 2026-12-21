@@ -129,8 +129,10 @@ function dadosCategoria(nome: unknown, genero: unknown) {
   return { nome: n, genero: (g || null) as GeneroRanking | null };
 }
 
+/** Violacao de unique: o drizzle embrulha o erro do postgres em `cause`. */
 function nomeRepetido(e: unknown) {
-  return (e as { code?: string })?.code === "23505";
+  const err = e as { code?: string; cause?: { code?: string } };
+  return err?.code === "23505" || err?.cause?.code === "23505";
 }
 
 export async function listarRankings() {

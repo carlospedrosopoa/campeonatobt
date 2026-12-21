@@ -14,8 +14,10 @@ export class ErroLiga extends Error {
 
 export type DadosLiga = { nome: unknown; descricao?: unknown; logoUrl?: unknown; rankingId?: unknown };
 
+/** Violacao de unique: o drizzle embrulha o erro do postgres em `cause`. */
 function repetido(e: unknown) {
-  return (e as { code?: string })?.code === "23505";
+  const err = e as { code?: string; cause?: { code?: string } };
+  return err?.code === "23505" || err?.cause?.code === "23505";
 }
 
 async function dadosLiga(d: DadosLiga) {

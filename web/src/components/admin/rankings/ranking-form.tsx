@@ -80,7 +80,7 @@ export function RankingForm({
               min={1}
               max={porEtapas ? 50 : 120}
               aria-label={porEtapas ? "Número de etapas" : "Número de meses"}
-              className={`${campo} w-24`}
+              className={campo.replace("w-full", "w-24")}
               value={porEtapas ? dados.janelaEtapas || "5" : dados.janelaMeses}
               onChange={(e) => setDados(porEtapas ? { ...dados, janelaEtapas: e.target.value } : { ...dados, janelaMeses: e.target.value })}
             />

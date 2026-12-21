@@ -373,7 +373,7 @@ function EtapaLinha({
           {temporadas.length > 1 && (
             <label className="block space-y-1">
               <span className="text-[13px] font-bold text-ink">Temporada</span>
-              <select className={`${campo} w-44`} value={temporadaId} onChange={(ev) => setTemporadaId(ev.target.value)}>
+              <select className={campo.replace("w-full", "w-44")} value={temporadaId} onChange={(ev) => setTemporadaId(ev.target.value)}>
                 {temporadas.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.nome}
@@ -399,7 +399,7 @@ function NivelCampo({ valor, onChange }: { valor: string; onChange: (v: string) 
     <label className="block space-y-1">
       <span className="text-[13px] font-bold text-ink">Nível</span>
       <input
-        className={`${campo} w-24 uppercase`}
+        className={`${campo.replace("w-full", "w-24")} uppercase`}
         list="liga-niveis"
         value={valor}
         maxLength={20}
