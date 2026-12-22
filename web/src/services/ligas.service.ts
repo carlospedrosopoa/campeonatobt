@@ -14,7 +14,7 @@ import {
   torneios,
   type RepasseLiga,
 } from "@/db/schema";
-import { contarEtapas, numerarEtapas } from "@/lib/etapas-liga";
+import { contarEtapas, numerarEtapas, textoDaNovaEtapa } from "@/lib/etapas-liga";
 import { slugify } from "@/lib/utils";
 import { arenasDoPlay } from "@/services/arenas-play.service";
 import { torneiosService } from "@/services/torneios.service";
@@ -204,6 +204,7 @@ export async function detalharLiga(id: string) {
           local: torneios.local,
           status: torneios.status,
           oculto: torneios.oculto,
+          sede: torneios.pointIdSede,
           repasseFeitoEm: ligaEtapas.repasseFeitoEm,
           repasseValor: ligaEtapas.repasseValor,
           repasseObs: ligaEtapas.repasseObs,
@@ -381,17 +382,6 @@ export async function adicionarEtapa(ligaId: string, temporadaId: string, tornei
     if (repetido(e)) throw new ErroLiga("Esse torneio já é etapa de uma liga");
     throw e;
   }
-}
-
-/** Troca, no texto, os nomes da sede antiga pelo da nova e o numero da etapa. */
-function textoDaNovaEtapa(texto: string, sedeAntiga: string[], sedeNova: string, numero: number) {
-  // de uma vez so e do nome maior para o menor, para um nome nao ser trocado dentro do outro
-  const nomes = sedeAntiga
-    .filter(Boolean)
-    .sort((a, b) => b.length - a.length)
-    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const t = nomes.length ? texto.replace(new RegExp(nomes.join("|"), "gi"), () => sedeNova) : texto;
-  return t.replace(/\d+\s*ª(\s+etapa)/gi, `${numero}ª$1`);
 }
 
 /**
