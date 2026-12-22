@@ -11,15 +11,21 @@ import { buscarLigaPublica, type EtapaPublica, type LigaPublica, type SituacaoEt
 export const dynamic = "force-dynamic";
 
 const buscar = cache(buscarLigaPublica);
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ previa?: string | string[] }> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const liga = await buscar((await params).slug);
+async function ligaDaPagina({ params, searchParams }: Props) {
+  const [{ slug }, { previa }] = await Promise.all([params, searchParams]);
+  return buscar(slug, typeof previa === "string" ? previa : undefined);
+}
+
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const liga = await ligaDaPagina(props);
   if (!liga) return {};
   const description = liga.descricao?.split("\n")[0] || "Calendário das etapas, arenas e ranking individual.";
   return {
     title: `${liga.nome} | Play Na Quadra`,
     description,
+    robots: liga.previa ? { index: false, follow: false } : undefined,
     openGraph: { title: liga.nome, description, images: liga.logoUrl ? [liga.logoUrl] : undefined },
   };
 }
@@ -183,8 +189,8 @@ function ComoFunciona({ ranking }: { ranking: NonNullable<LigaPublica["ranking"]
   );
 }
 
-export default async function LigaPublicaPage({ params }: Props) {
-  const liga = await buscar((await params).slug);
+export default async function LigaPublicaPage(props: Props) {
+  const liga = await ligaDaPagina(props);
   if (!liga) notFound();
 
   const hrefApp = getAppAtletaUrl();
@@ -226,6 +232,11 @@ export default async function LigaPublicaPage({ params }: Props) {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
+      {liga.previa && (
+        <p className="bg-amber-100 px-4 py-3 text-center text-sm text-amber-950">
+          <strong>Prévia.</strong> Só quem tem este link vê a página. Ela fica pública quando a primeira etapa for publicada.
+        </p>
+      )}
       <header className="bg-[#0c2340] text-white">
         <div className="mx-auto max-w-5xl px-4 py-10 sm:py-14">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-center">

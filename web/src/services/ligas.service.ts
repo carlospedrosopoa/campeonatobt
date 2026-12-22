@@ -188,6 +188,7 @@ export async function detalharLiga(id: string) {
           dataInicio: torneios.dataInicio,
           local: torneios.local,
           status: torneios.status,
+          oculto: torneios.oculto,
           repasseFeitoEm: ligaEtapas.repasseFeitoEm,
           repasseValor: ligaEtapas.repasseValor,
           repasseObs: ligaEtapas.repasseObs,

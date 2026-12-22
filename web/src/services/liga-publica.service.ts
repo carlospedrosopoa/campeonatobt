@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { arenas, categorias, ligaEtapas, ligaTemporadas, ligas, torneios, type FaixaColocacao } from "@/db/schema";
 import { FAIXA_LABEL } from "@/lib/faixas-colocacao";
@@ -55,7 +55,9 @@ function situacaoEtapa(status: string, oculto: boolean): SituacaoEtapa {
   return status === "FINALIZADO" ? "ENCERRADA" : "ACONTECENDO";
 }
 
-/** Ligas com pelo menos uma etapa: e quando a pagina publica passa a existir. */
+const torneioVisivel = and(eq(torneios.oculto, false), ne(torneios.status, "RASCUNHO"));
+
+/** Ligas com pelo menos uma etapa visivel: e quando a pagina passa a ser publica (antes, so pelo link de previa). */
 export async function listarLigasPublicas() {
   return db
     .select({
@@ -67,6 +69,8 @@ export async function listarLigasPublicas() {
     .from(ligas)
     .innerJoin(ligaTemporadas, eq(ligaTemporadas.ligaId, ligas.id))
     .innerJoin(ligaEtapas, eq(ligaEtapas.temporadaId, ligaTemporadas.id))
+    .innerJoin(torneios, eq(torneios.id, ligaEtapas.torneioId))
+    .where(torneioVisivel)
     .groupBy(ligas.id)
     .orderBy(asc(ligas.nome));
 }
@@ -78,12 +82,14 @@ export async function ligaDoTorneio(torneioId: string) {
     .from(ligaEtapas)
     .innerJoin(ligaTemporadas, eq(ligaTemporadas.id, ligaEtapas.temporadaId))
     .innerJoin(ligas, eq(ligas.id, ligaTemporadas.ligaId))
-    .where(eq(ligaEtapas.torneioId, torneioId))
+    .innerJoin(torneios, eq(torneios.id, ligaEtapas.torneioId))
+    .where(and(eq(ligaEtapas.torneioId, torneioId), torneioVisivel))
     .limit(1);
   return l ?? null;
 }
 
-export async function buscarLigaPublica(slug: string) {
+/** Com todas as etapas ocultas ou em rascunho, so abre com a chave do link de previa (o id da liga). */
+export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
   const [liga] = await db.select().from(ligas).where(eq(ligas.slug, slug)).limit(1);
   if (!liga) return null;
 
@@ -109,6 +115,8 @@ export async function buscarLigaPublica(slug: string) {
     .where(eq(ligaTemporadas.ligaId, liga.id))
     .orderBy(asc(ligaTemporadas.ordem), asc(torneios.dataInicio), asc(torneios.nome));
   if (!linhas.length) return null;
+  const previa = linhas.every((l) => l.oculto || l.status === "RASCUNHO");
+  if (previa && chavePrevia !== liga.id) return null;
 
   const ids = linhas.map((l) => l.torneioId);
   const sedes = [...new Set(linhas.flatMap((l) => (l.sede ? [l.sede] : [])))];
@@ -157,6 +165,7 @@ export async function buscarLigaPublica(slug: string) {
 
   const r = liga.repasse;
   return {
+    previa,
     nome: liga.nome,
     descricao: liga.descricao,
     logoUrl: liga.logoUrl,
