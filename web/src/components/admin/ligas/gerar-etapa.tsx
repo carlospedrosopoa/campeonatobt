@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Alert, Badge, Button } from "@/components/admin/ui";
+import { textoDaNovaEtapa } from "@/lib/etapas-liga";
 import { campo, formatarData } from "@/components/admin/rankings/ranking-form";
 
-type EtapaBase = { torneioId: string; torneio: string; nivel: string | null; dataInicio: string; numero: number };
+type EtapaBase = { torneioId: string; torneio: string; nivel: string | null; dataInicio: string; numero: number; local: string; sede: string | null };
 type TemporadaBase = { id: string; ordem: number; etapas: EtapaBase[] };
 export type ModeloEtapa = { nivel: string | null; numero: number; torneioId: string; torneio: string; depoisDe: string | null };
 
@@ -36,10 +37,13 @@ function diaSeguinte(data: string) {
 /** Escolhe so a arena sede e a data de cada categoria; o resto vem do ultimo torneio dela. */
 export function GerarEtapa({
   modelos,
+  etapas,
   onGerar,
   onCancelar,
 }: {
   modelos: ModeloEtapa[];
+  /** todos os torneios da liga: o texto do local de cada arena se repete, como no servidor */
+  etapas: EtapaBase[];
   onGerar: (itens: { modeloId: string; arenaId: string; data: string }[]) => Promise<void>;
   onCancelar: () => void;
 }) {
@@ -64,6 +68,16 @@ export function GerarEtapa({
   }, [id]);
 
   const linha = (torneioId: string) => linhas[torneioId] ?? { arenaId: "", data: "" };
+
+  /** Mesmo nome que o servidor vai gravar (gerarEtapa). */
+  function nomeNovo(m: ModeloEtapa) {
+    const arena = arenas?.find((a) => a.id === linha(m.torneioId).arenaId);
+    const modelo = etapas.find((e) => e.torneioId === m.torneioId);
+    if (!arena || !modelo) return null;
+    const maisRecente = [...etapas].sort((a, b) => b.dataInicio.localeCompare(a.dataInicio)).find((e) => e.sede === arena.id);
+    const sedeAntiga = [modelo.local.trim(), arenas?.find((a) => a.id === modelo.sede)?.nome ?? ""];
+    return textoDaNovaEtapa(modelo.torneio, sedeAntiga, maisRecente?.local.trim() ?? arena.nome, m.numero);
+  }
 
   function mudar(torneioId: string, d: Partial<{ arenaId: string; data: string }>) {
     setLinhas((prev) => ({ ...prev, [torneioId]: { ...(prev[torneioId] ?? { arenaId: "", data: "" }), ...d } }));
@@ -109,7 +123,15 @@ export function GerarEtapa({
             <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-ink">
               {m.nivel && <Badge tone="dark">Categoria {m.nivel}</Badge>}
               {m.numero}ª Etapa
-              <span className="text-xs font-normal text-muted">Cópia de {m.torneio}</span>
+            </p>
+            <p className="text-[13px] text-muted">
+              {nomeNovo(m) ? (
+                <>
+                  Nome do novo torneio: <strong className="text-ink">{nomeNovo(m)}</strong>
+                </>
+              ) : (
+                "Escolha a arena para ver o nome do novo torneio."
+              )}
             </p>
             <div className="flex flex-wrap gap-2">
               <label className="block min-w-0 flex-1 basis-56 space-y-1">

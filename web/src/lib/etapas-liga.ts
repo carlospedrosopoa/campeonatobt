@@ -29,3 +29,14 @@ export function contarEtapas(torneios: { numero: number }[]) {
 export function textoEtapas(n: number) {
   return `${n} ${n === 1 ? "etapa" : "etapas"}`;
 }
+
+/** Troca, no texto, os nomes da sede antiga pelo da nova e o numero da etapa. */
+export function textoDaNovaEtapa(texto: string, sedeAntiga: string[], sedeNova: string, numero: number) {
+  // de uma vez so e do nome maior para o menor, para um nome nao ser trocado dentro do outro
+  const nomes = sedeAntiga
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const t = nomes.length ? texto.replace(new RegExp(nomes.join("|"), "gi"), () => sedeNova) : texto;
+  return t.replace(/\d+\s*ª(\s+etapa)/gi, `${numero}ª$1`);
+}

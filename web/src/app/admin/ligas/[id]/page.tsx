@@ -25,6 +25,7 @@ type Etapa = {
   local: string;
   status: string;
   oculto: boolean;
+  sede: string | null;
   repasseFeitoEm: string | null;
   repasseValor: number;
   repasseObs: string | null;
@@ -318,6 +319,7 @@ function TemporadaCard({
       {gerando && (
         <GerarEtapa
           modelos={modelos}
+          etapas={temporadas.flatMap((t) => t.etapas)}
           onCancelar={() => setGerando(false)}
           onGerar={async (itens) => {
             await acao({ acao: "gerarEtapa", temporadaId: temporada.id, itens });
