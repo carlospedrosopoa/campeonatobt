@@ -21,6 +21,7 @@ type Etapa = {
   dataInicio: string;
   local: string;
   status: string;
+  oculto: boolean;
   repasseFeitoEm: string | null;
   repasseValor: number;
   repasseObs: string | null;
@@ -92,6 +93,9 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
   }
 
   const { liga, temporadas, rankings } = dados;
+  const etapas = temporadas.flatMap((t) => t.etapas);
+  // enquanto nenhuma etapa esta visivel, a pagina so abre com a chave da previa
+  const publicada = etapas.some((e) => !e.oculto && e.status !== "RASCUNHO");
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -116,9 +120,9 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
         actions={
           !editando && (
             <>
-              {temporadas.some((t) => t.etapas.length > 0) && (
-                <LinkButton href={`/ligas/${liga.slug}`} target="_blank" icon={<ExternalLink />}>
-                  Página pública
+              {etapas.length > 0 && (
+                <LinkButton href={`/ligas/${liga.slug}${publicada ? "" : `?previa=${liga.id}`}`} target="_blank" icon={<ExternalLink />}>
+                  {publicada ? "Página pública" : "Ver prévia"}
                 </LinkButton>
               )}
               <Button icon={<Pencil />} onClick={() => setEditando(true)}>
