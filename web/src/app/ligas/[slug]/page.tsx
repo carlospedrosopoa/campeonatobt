@@ -221,7 +221,7 @@ export default async function LigaPublicaPage(props: Props) {
     ? [
         { nome: "Arena sede", valor: liga.inscricao.arena, texto: "Quadras, iluminação, estrutura e apoio local para receber a etapa." },
         { nome: "Operação e troféus", valor: liga.inscricao.operacao, texto: "Organização da etapa e os troféus, personalizados com a marca da arena sede." },
-        { nome: "Tecnologia Play Na Quadra", valor: liga.inscricao.plataforma, texto: "O aplicativo do atleta, o chaveamento e o histórico do ranking individual." },
+        { nome: "Play Na Quadra", valor: liga.inscricao.plataforma, texto: "Tecnologia em gestão de arenas, eventos esportivos e atletas." },
       ].filter((d) => d.valor > 0)
     : [];
 
