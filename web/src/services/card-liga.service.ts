@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { arenas, categorias, ligaEtapas, ligaTemporadas, ligas, torneios } from "@/db/schema";
 import { getAppAtletaUrl } from "@/lib/app-atleta-url";
 import type { DadosDivulgacao, DadosFundoLiga } from "@/lib/card-liga-desenho";
-import { numerarEtapas } from "@/lib/etapas-liga";
+import { diasDaEtapa, numerarEtapas } from "@/lib/etapas-liga";
 import { arenasDoPlay } from "@/services/arenas-play.service";
 
 export type CardLiga = {
@@ -94,7 +94,10 @@ export async function cardLigaDoTorneio(torneioId: string): Promise<CardLiga | n
       arena: t.local.trim(),
       etapa: numerarEtapas(daTemporada).find((e) => e.torneioId === torneioId)?.numero ?? 1,
       nivel: t.nivel,
-      data: t.data,
+      dias: diasDaEtapa(
+        cats.map((c) => c.dataHorario),
+        t.data
+      ),
       site: SITE,
     },
     divulgacao: {

@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { arenas, categorias, ligaEtapas, ligaTemporadas, ligas, torneios, type FaixaColocacao } from "@/db/schema";
 import { FAIXA_LABEL } from "@/lib/faixas-colocacao";
-import { numerarEtapas } from "@/lib/etapas-liga";
+import { diasDaEtapa, numerarEtapas } from "@/lib/etapas-liga";
 import { classificar, contaNo, type Criterio } from "@/lib/ranking-classificacao";
 import { arenasDoPlay } from "@/services/arenas-play.service";
 import { detalharRanking } from "@/services/rankings.service";
@@ -16,6 +16,8 @@ export type EtapaPublica = {
   numero: number;
   nivel: string | null;
   data: string;
+  /** dias com jogos, pelas categorias */
+  dias: string[];
   arena: string;
   arenaLogoUrl: string | null;
   situacao: SituacaoEtapa;
@@ -127,7 +129,7 @@ export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
   const encerrados = linhas.filter((l) => situacaoEtapa(l.status, l.oculto) === "ENCERRADA").map((l) => l.torneioId);
   const [cats, sedesArena, sedesPlay, podios, ranking] = await Promise.all([
     db
-      .select({ torneioId: categorias.torneioId, genero: categorias.genero, vagas: categorias.vagasMaximas })
+      .select({ torneioId: categorias.torneioId, genero: categorias.genero, vagas: categorias.vagasMaximas, dataHorario: categorias.dataHorario })
       .from(categorias)
       .where(inArray(categorias.torneioId, ids)),
     sedes.length
@@ -154,6 +156,10 @@ export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
       id: l.id,
       nivel: l.nivel,
       data: l.data,
+      dias: diasDaEtapa(
+        cats.filter((c) => c.torneioId === l.torneioId).map((c) => c.dataHorario),
+        l.data
+      ),
       arena: (sede?.nome ?? l.local).trim(),
       arenaLogoUrl: sede?.logoUrl ?? null,
       situacao,

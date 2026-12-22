@@ -30,6 +30,38 @@ export function textoEtapas(n: number) {
   return `${n} ${n === 1 ? "etapa" : "etapas"}`;
 }
 
+/** Dia (AAAA-MM-DD) do horario, no fuso das arenas. */
+export function diaDoHorario(horario: Date | string) {
+  return new Date(horario).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+}
+
+/** Dias em que a etapa tem categoria, em ordem; categoria sem horario conta no dia de inicio do torneio. */
+export function diasDaEtapa(horarios: (Date | string | null)[], dataInicio: string) {
+  const dias = new Set(horarios.map((h) => (h ? diaDoHorario(h) : dataInicio)));
+  return dias.size ? [...dias].sort() : [dataInicio];
+}
+
+/** Junta os dias: "30 e 31", "29 a 31" (seguidos) ou "28, 30 e 31". */
+export function partesDosDias(dias: string[]): { dias: string[]; conectivos: string[] } {
+  const seguidos = dias.every((d, i) => i === 0 || Date.parse(d) - Date.parse(dias[i - 1]) === 86_400_000);
+  if (dias.length > 2 && seguidos) return { dias: [dias[0], dias[dias.length - 1]], conectivos: ["a"] };
+  return { dias, conectivos: dias.slice(1).map((_, i) => (i === dias.length - 2 ? "e" : ",")) };
+}
+
+/** "31/01/2027", "30 e 31/01/2027", "31/01 e 01/02/2027". */
+export function textoDias(dias: string[]) {
+  const p = partesDosDias(dias);
+  const ultimo = p.dias[p.dias.length - 1];
+  return p.dias
+    .map((d, i) => {
+      const [ano, mes, dia] = d.split("-");
+      const texto =
+        i === p.dias.length - 1 || ano !== ultimo.slice(0, 4) ? `${dia}/${mes}/${ano}` : mes === ultimo.slice(5, 7) ? dia : `${dia}/${mes}`;
+      return i === 0 ? texto : `${p.conectivos[i - 1] === "," ? "," : ` ${p.conectivos[i - 1]}`} ${texto}`;
+    })
+    .join("");
+}
+
 /** Troca, no texto, os nomes da sede antiga pelo da nova e o numero da etapa. */
 export function textoDaNovaEtapa(texto: string, sedeAntiga: string[], sedeNova: string, numero: number) {
   // de uma vez so e do nome maior para o menor, para um nome nao ser trocado dentro do outro

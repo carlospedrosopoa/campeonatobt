@@ -1,6 +1,7 @@
 // Fundo e divulgacao das etapas da Liga: topo claro (cor de papel do logo) e corpo azul, com a marca da Liga e da
 // arena sede. Sem depender do navegador, como match-card-desenho.ts.
 import { CARD_H, CARD_W, LARANJA_LIGA, caminhoArredondado, textoCabendo, type FontesCard, type ImagemCard } from "@/lib/match-card-desenho";
+import { diaDoHorario, partesDosDias, textoDias } from "@/lib/etapas-liga";
 
 const PAPEL = "#f5f2ea";
 const AZUL = "#122b40";
@@ -14,15 +15,15 @@ export type DadosFundoLiga = {
   arena: string;
   etapa: number;
   nivel: string | null;
-  /** AAAA-MM-DD */
-  data: string;
+  /** AAAA-MM-DD, em ordem; uma arena com poucas quadras divide as categorias em mais de um dia */
+  dias: string[];
   site: string;
 };
 
 export type DadosDivulgacao = {
   categorias: { nome: string; dataHorario: string | null }[];
   valor: number | null;
-  /** ex.: d.detalheValor */
+  /** ex.: "por atleta, em cada modalidade" */
   detalheValor: string;
   vagas: number | null;
   linkInscricao: string;
@@ -116,48 +117,89 @@ export function desenharFundoLiga(ctx: CanvasRenderingContext2D, d: DadosFundoLi
   // rodape claro
   ctx.textAlign = "left";
   ctx.fillStyle = AZUL;
-  ctx.fillText(textoCabendo(ctx, d.arena, (px) => `700 ${px}px ${fontes.titulo}`, 58, 34, 560), X, 1800);
+  ctx.font = `700 58px ${fontes.titulo}`;
+  const quando = textoDias(d.dias);
+  const larguraArena = Math.min(560, W - ctx.measureText(quando).width - 40);
+  ctx.fillText(textoCabendo(ctx, d.arena, (px) => `700 ${px}px ${fontes.titulo}`, 58, 34, larguraArena), X, 1800);
   ctx.font = `800 28px ${fontes.texto}`;
   ctx.fillStyle = "rgba(18,43,64,0.7)";
   ctx.fillText(d.site, X, 1852);
   ctx.textAlign = "right";
   ctx.fillStyle = AZUL;
   ctx.font = `700 58px ${fontes.titulo}`;
-  ctx.fillText(d.data.split("-").reverse().join("/"), CARD_W - X, 1800);
+  ctx.fillText(quando, CARD_W - X, 1800);
+}
+
+const dataUtc = (dia: string) => new Date(`${dia}T00:00:00Z`);
+const nomeNaData = (dia: string, o: Intl.DateTimeFormatOptions) => dataUtc(dia).toLocaleDateString("pt-BR", { ...o, timeZone: "UTC" }).toUpperCase();
+
+/** Data: numero grande com mes e dia da semana ao lado; com mais de um dia, "30 e 31" (ou "31/01 e 01/02"). */
+function desenharData(ctx: CanvasRenderingContext2D, todos: string[], fontes: FontesCard) {
+  const { dias, conectivos } = partesDosDias(todos);
+  const mesmoMes = dias.every((d) => d.slice(0, 7) === dias[0].slice(0, 7));
+  const numeros = dias.map((d) => (mesmoMes ? d.slice(8) : `${d.slice(8)}/${d.slice(5, 7)}`));
+  const semanas = dias.map((d) => nomeNaData(d, { weekday: "long" }));
+  const semana =
+    semanas.length === 1
+      ? semanas[0]
+      : semanas.map((s, i) => (i ? (conectivos[i - 1] === "," ? ", " : ` ${conectivos[i - 1].toUpperCase()} `) : "") + s.replace("-FEIRA", "")).join("");
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  const fonteDia = (px: number) => `700 ${px}px ${fontes.titulo}`;
+  const desenharNumeros = (px: number, y: number, pintar: boolean) => {
+    let x = X - 8;
+    numeros.forEach((n, i) => {
+      if (i) {
+        ctx.font = fonteDia(px * 0.4);
+        ctx.fillStyle = LARANJA_LIGA;
+        x += px * 0.08;
+        if (pintar) ctx.fillText(conectivos[i - 1], x, y + px * 0.12);
+        x += ctx.measureText(conectivos[i - 1]).width + px * 0.08;
+      }
+      ctx.font = fonteDia(px);
+      ctx.fillStyle = "#ffffff";
+      if (pintar) ctx.fillText(n, x, y);
+      x += ctx.measureText(n).width;
+    });
+    return x;
+  };
+  let px = numeros.length === 1 ? 330 : 260;
+  while (px > 90 && desenharNumeros(px, 0, false) > (mesmoMes ? 580 : CARD_W - X)) px -= 10;
+  const fim = desenharNumeros(px, mesmoMes ? 806 : 770, true);
+
+  const lx = mesmoMes ? fim + 34 : X;
+  ctx.fillStyle = "#ffffff";
+  if (mesmoMes) ctx.fillText(textoCabendo(ctx, nomeNaData(dias[0], { month: "long" }), fonteDia, 128, 64, CARD_W - X - lx), lx, 764);
+  ctx.fillStyle = LARANJA_LIGA;
+  ctx.fillText(textoCabendo(ctx, semana, fonteDia, 66, 40, CARD_W - X - lx), lx, mesmoMes ? 864 : 910);
 }
 
 export function desenharDivulgacaoEtapa(ctx: CanvasRenderingContext2D, fundo: DadosFundoLiga, d: DadosDivulgacao, fontes: FontesCard) {
   desenharFundoLiga(ctx, fundo, fontes);
-  const [ano, mes, dia] = fundo.data.split("-").map(Number);
-  const dt = new Date(Date.UTC(ano, mes - 1, dia));
-  const semana = dt.toLocaleDateString("pt-BR", { weekday: "long", timeZone: "UTC" }).toUpperCase();
-  const mesNome = dt.toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" }).toUpperCase();
-
-  // data: numero grande com mes e dia da semana ao lado
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#ffffff";
-  ctx.font = `700 330px ${fontes.titulo}`;
-  const num = String(dia).padStart(2, "0");
-  ctx.fillText(num, X - 8, 806);
-  const lx = X + ctx.measureText(num).width + 34;
-  ctx.fillText(textoCabendo(ctx, mesNome, (px) => `700 ${px}px ${fontes.titulo}`, 128, 64, CARD_W - X - lx), lx, 764);
-  ctx.fillStyle = LARANJA_LIGA;
-  ctx.fillText(textoCabendo(ctx, semana, (px) => `700 ${px}px ${fontes.titulo}`, 66, 40, CARD_W - X - lx), lx, 864);
+  desenharData(ctx, fundo.dias, fontes);
 
   let y = 990;
-  const alt = 104;
+  const alt = d.categorias.length > 3 ? 90 : 104;
+  // com mais de um dia, cada categoria diz o seu
+  const recuo = fundo.dias.length > 1 ? 230 : 0;
   for (const c of d.categorias.slice(0, 4)) {
     ctx.fillStyle = "rgba(255,255,255,0.22)";
     ctx.fillRect(X, y, W, 3);
     const hora = c.dataHorario
       ? new Date(c.dataHorario).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).replace(":", "h")
       : "";
-    ctx.fillStyle = LARANJA_LIGA;
     ctx.font = `700 66px ${fontes.titulo}`;
-    ctx.fillText(hora, X, y + alt / 2 + 4);
+    if (recuo && c.dataHorario) {
+      const dia = diaDoHorario(c.dataHorario);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(`${nomeNaData(dia, { weekday: "short" }).replace(".", "")} ${dia.slice(8)}`, X, y + alt / 2 + 4);
+    }
+    ctx.fillStyle = LARANJA_LIGA;
+    ctx.fillText(hora, X + recuo, y + alt / 2 + 4);
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(textoCabendo(ctx, c.nome, (px) => `700 ${px}px ${fontes.titulo}`, 66, 36, W - 230), X + 230, y + alt / 2 + 4);
+    const cx = X + recuo + (recuo ? 200 : 230);
+    ctx.fillText(textoCabendo(ctx, c.nome, (px) => `700 ${px}px ${fontes.titulo}`, 66, 36, CARD_W - X - cx), cx, y + alt / 2 + 4);
     y += alt;
   }
   ctx.fillStyle = "rgba(255,255,255,0.22)";
@@ -173,7 +215,7 @@ export function desenharDivulgacaoEtapa(ctx: CanvasRenderingContext2D, fundo: Da
     const tx = X + ctx.measureText(v).width + 34;
     ctx.fillStyle = "rgba(255,255,255,0.88)";
     ctx.font = `800 34px ${fontes.texto}`;
-    ctx.fillText("por atleta, em cada modalidade", tx, y + 34);
+    ctx.fillText(d.detalheValor, tx, y + 34);
     if (d.vagas) ctx.fillText(`até ${d.vagas} duplas`, tx, y + 82);
   }
   y += 156;
