@@ -62,6 +62,28 @@ export function textoDias(dias: string[]) {
     .join("");
 }
 
+/** "2027-01-31" ou "2027-01" -> "Janeiro de 2027" (sem passar por fuso). */
+export function mesAno(data: string) {
+  const [ano, mes] = data.split("-").map(Number);
+  const nome = new Date(Date.UTC(ano, mes - 1, 1)).toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" });
+  return `${nome[0].toUpperCase()}${nome.slice(1)} de ${ano}`;
+}
+
+/** A arena ainda nao definiu a data: o torneio continua na data provisoria (ultimo dia do mes previsto). */
+export function semDataDefinida(e: { dataProvisoria: string | null; dataInicio: string }) {
+  return e.dataProvisoria !== null && e.dataProvisoria === e.dataInicio;
+}
+
+export function ultimoDiaDoMes(mes: string) {
+  const [ano, m] = mes.split("-").map(Number);
+  return new Date(Date.UTC(ano, m, 0)).toISOString().slice(0, 10);
+}
+
+/** Dias da etapa ou, sem data definida, so o mes: "Março de 2027, data a definir". */
+export function textoQuando(e: { dias: string[]; semData: boolean }) {
+  return e.semData ? `${mesAno(e.dias[0])}, data a definir` : textoDias(e.dias);
+}
+
 /** Troca, no texto, os nomes da sede antiga pelo da nova e o numero da etapa. */
 export function textoDaNovaEtapa(texto: string, sedeAntiga: string[], sedeNova: string, numero: number) {
   // de uma vez so e do nome maior para o menor, para um nome nao ser trocado dentro do outro

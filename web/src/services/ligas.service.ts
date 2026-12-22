@@ -14,7 +14,7 @@ import {
   torneios,
   type RepasseLiga,
 } from "@/db/schema";
-import { contarEtapas, diasDaEtapa, numerarEtapas, textoDaNovaEtapa } from "@/lib/etapas-liga";
+import { contarEtapas, diasDaEtapa, numerarEtapas, semDataDefinida, textoDaNovaEtapa, ultimoDiaDoMes } from "@/lib/etapas-liga";
 import { slugify } from "@/lib/utils";
 import { arenasDoPlay } from "@/services/arenas-play.service";
 import { torneiosService } from "@/services/torneios.service";
@@ -31,6 +31,8 @@ export class ErroLiga extends Error {
 export type DadosLiga = { nome: unknown; descricao?: unknown; logoUrl?: unknown; rankingId?: unknown; repasse?: Partial<Record<keyof RepasseLiga, unknown>> | null };
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
+const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DIA_MS = 24 * 60 * 60 * 1000;
 const PARTES_REPASSE: { chave: keyof RepasseLiga; nome: string }[] = [
   { chave: "arena", nome: "arena sede" },
   { chave: "operacao", nome: "operação" },
@@ -201,6 +203,7 @@ export async function detalharLiga(id: string) {
           torneio: torneios.nome,
           slug: torneios.slug,
           dataInicio: torneios.dataInicio,
+          dataProvisoria: ligaEtapas.dataProvisoria,
           local: torneios.local,
           status: torneios.status,
           oculto: torneios.oculto,
@@ -256,10 +259,13 @@ export async function detalharLiga(id: string) {
       etapas: numerarEtapas(etapas.filter((e) => e.temporadaId === t.id))
         .map((e) => ({
           ...e,
-          dias: diasDaEtapa(
-            cats.filter((c) => c.torneioId === e.torneioId).map((c) => c.dataHorario),
-            e.dataInicio
-          ),
+          semData: semDataDefinida(e),
+          dias: semDataDefinida(e)
+            ? [e.dataInicio]
+            : diasDaEtapa(
+                cats.filter((c) => c.torneioId === e.torneioId).map((c) => c.dataHorario),
+                e.dataInicio
+              ),
           repasseValor: Number(e.repasseValor ?? 0),
           financeiro: financeiro.get(e.torneioId) ?? { inscricoes: 0, pagas: 0, recebido: 0, aReceber: 0 },
           categorias: cats
@@ -391,6 +397,7 @@ export async function adicionarEtapa(ligaId: string, temporadaId: string, tornei
 /**
  * Gera os torneios da proxima etapa copiando o ultimo torneio de cada nivel (categorias, regras, valores, Pix...),
  * sem inscricoes, em rascunho e oculto; muda so a arena sede e a data. Tudo ou nada.
+ * Data so com o mes (AAAA-MM) = a arena ainda nao definiu o dia: fica no ultimo dia do mes ate definirDataEtapa.
  */
 export async function gerarEtapa(ligaId: string, temporadaId: string, itens: unknown) {
   await garantirTemporada(ligaId, temporadaId);
@@ -398,9 +405,13 @@ export async function gerarEtapa(ligaId: string, temporadaId: string, itens: unk
     modeloId: String(i?.modeloId ?? ""),
     arenaId: String(i?.arenaId ?? ""),
     data: String(i?.data ?? ""),
+    semData: false,
   }));
+  for (const i of lista) {
+    if (MES.test(i.data)) Object.assign(i, { data: ultimoDiaDoMes(i.data), semData: true });
+  }
   if (!lista.length) throw new ErroLiga("Informe a arena sede e a data de pelo menos uma categoria");
-  if (lista.some((i) => !DATA.test(i.data) || Number.isNaN(Date.parse(i.data)))) throw new ErroLiga("Informe a data de cada torneio");
+  if (lista.some((i) => !DATA.test(i.data) || Number.isNaN(Date.parse(i.data)))) throw new ErroLiga("Informe a data ou o mês previsto de cada torneio");
 
   const arenas = await arenasDoPlay();
   if (!arenas.length) throw new ErroLiga("Não foi possível carregar as arenas do Play Na Quadra. Tente de novo em instantes.", 502);
@@ -458,10 +469,37 @@ export async function gerarEtapa(ligaId: string, temporadaId: string, itens: unk
         },
         tx
       );
-      await tx.insert(ligaEtapas).values({ temporadaId, torneioId: novo.id, nivel: modelo.nivel });
+      await tx.insert(ligaEtapas).values({ temporadaId, torneioId: novo.id, nivel: modelo.nivel, dataProvisoria: item.semData ? item.data : null });
       criados.push({ id: novo.id, nome });
     }
     return { criados };
+  });
+}
+
+/** A arena definiu a data: leva o torneio e as categorias da data provisoria para ela, mantendo os horarios. */
+export async function definirDataEtapa(ligaId: string, etapaId: string, valor: unknown) {
+  await garantirEtapa(ligaId, etapaId);
+  const data = String(valor ?? "");
+  if (!DATA.test(data) || Number.isNaN(Date.parse(data))) throw new ErroLiga("Informe a data da etapa");
+  await db.transaction(async (tx) => {
+    // a trava evita mover duas vezes com dois cliques
+    const [e] = await tx
+      .select({ torneioId: torneios.id, dataInicio: torneios.dataInicio, dataProvisoria: ligaEtapas.dataProvisoria })
+      .from(ligaEtapas)
+      .innerJoin(torneios, eq(torneios.id, ligaEtapas.torneioId))
+      .where(eq(ligaEtapas.id, etapaId))
+      .for("update");
+    if (!e || !semDataDefinida(e)) throw new ErroLiga("Esta etapa já tem data. Para mudar, edite o torneio.");
+    const dias = Math.round((Date.parse(data) - Date.parse(e.dataInicio)) / DIA_MS);
+    await tx
+      .update(torneios)
+      .set({ dataInicio: data, dataFim: sql`${torneios.dataFim} + ${dias}::int` })
+      .where(eq(torneios.id, e.torneioId));
+    await tx
+      .update(categorias)
+      .set({ dataHorario: sql`${categorias.dataHorario} + ${dias}::int * interval '1 day'` })
+      .where(eq(categorias.torneioId, e.torneioId));
+    await tx.update(ligaEtapas).set({ dataProvisoria: null }).where(eq(ligaEtapas.id, etapaId));
   });
 }
 

@@ -8,7 +8,7 @@ import { Alert, Badge, Button, buttonClass, Card, CardHeader, EmptyState, LinkBu
 import { GerarEtapa, modelosDaProximaEtapa } from "@/components/admin/ligas/gerar-etapa";
 import { LigaForm, repasseParaForm, type OpcaoRanking } from "@/components/admin/ligas/liga-form";
 import { RepasseLiga, type FinanceiroEtapa, type Repasse } from "@/components/admin/ligas/repasse";
-import { agruparEtapas, contarEtapas, textoDias, textoEtapas } from "@/lib/etapas-liga";
+import { agruparEtapas, contarEtapas, textoEtapas, textoQuando } from "@/lib/etapas-liga";
 import { cn } from "@/lib/utils";
 import { campo, formatarData } from "@/components/admin/rankings/ranking-form";
 
@@ -23,6 +23,8 @@ type Etapa = {
   slug: string;
   dataInicio: string;
   dias: string[];
+  /** a arena ainda nao definiu o dia */
+  semData: boolean;
   local: string;
   status: string;
   oculto: boolean;
@@ -371,6 +373,8 @@ function EtapaLinha({
   acaoComAviso: (body: Record<string, unknown>) => Promise<void>;
 }) {
   const [editando, setEditando] = useState(false);
+  const [definindo, setDefinindo] = useState(false);
+  const [data, setData] = useState("");
   const [nivel, setNivel] = useState(etapa.nivel ?? "");
   const [temporadaId, setTemporadaId] = useState(etapa.temporadaId);
   const [salvando, setSalvando] = useState(false);
@@ -391,7 +395,7 @@ function EtapaLinha({
           <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
             <span className="inline-flex items-center gap-1">
               <CalendarDays className="h-3.5 w-3.5" />
-              {textoDias(etapa.dias)}
+              {textoQuando(etapa)}
             </span>
             <span className="inline-flex items-center gap-1">
               <MapPin className="h-3.5 w-3.5" />
@@ -410,6 +414,11 @@ function EtapaLinha({
           )}
         </div>
         <span className="flex shrink-0 items-center gap-1">
+          {etapa.semData && (
+            <Button size="sm" variant="primary" icon={<CalendarDays />} aria-label="Definir data" onClick={() => setDefinindo(!definindo)}>
+              <span className="hidden sm:inline">Definir data</span>
+            </Button>
+          )}
           <a
             href={`/api/v1/torneios/${etapa.slug}/card-liga?tipo=divulgacao`}
             download={`divulgacao-${etapa.slug}.png`}
@@ -438,6 +447,38 @@ function EtapaLinha({
           />
         </span>
       </div>
+      {definindo && etapa.semData && (
+        <form
+          className="mt-3 flex flex-wrap items-end gap-2 rounded-[12px] bg-sand p-3"
+          onSubmit={async (ev) => {
+            ev.preventDefault();
+            if (!data) return setErro("Informe a data da etapa");
+            setSalvando(true);
+            setErro(null);
+            try {
+              await acao({ acao: "definirData", etapaId: etapa.id, data });
+              setDefinindo(false);
+            } catch (e: any) {
+              setErro(e.message);
+            } finally {
+              setSalvando(false);
+            }
+          }}
+        >
+          {erro && <Alert className="w-full">{erro}</Alert>}
+          <p className="w-full text-[13px] text-ink-2">Os horários das categorias continuam os mesmos. Se a etapa tiver mais de um dia, informe o primeiro.</p>
+          <label className="block space-y-1">
+            <span className="block text-[13px] font-bold text-ink">Data</span>
+            <input type="date" className={campo.replace("w-full", "w-44")} value={data} onChange={(ev) => setData(ev.target.value)} />
+          </label>
+          <Button type="submit" variant="primary" disabled={salvando}>
+            {salvando ? "Salvando…" : "Salvar data"}
+          </Button>
+          <Button variant="ghost" onClick={() => setDefinindo(false)}>
+            Cancelar
+          </Button>
+        </form>
+      )}
       {editando && (
         <form
           className="mt-3 flex flex-wrap items-end gap-2 rounded-[12px] bg-sand p-3"

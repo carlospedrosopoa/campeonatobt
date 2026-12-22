@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { ArrowRight, MapPin, Smartphone, Trophy } from "lucide-react";
 import { LigaRanking } from "@/components/publico/liga-ranking";
 import { getAppAtletaUrl } from "@/lib/app-atleta-url";
-import { agruparEtapas, contarEtapas, textoDias, textoEtapas } from "@/lib/etapas-liga";
+import { agruparEtapas, contarEtapas, mesAno, textoDias, textoEtapas, textoQuando } from "@/lib/etapas-liga";
 import { cn } from "@/lib/utils";
 import { buscarLigaPublica, type EtapaPublica, type LigaPublica, type SituacaoEtapa } from "@/services/liga-publica.service";
 
@@ -41,13 +41,6 @@ const SITUACAO: Record<SituacaoEtapa, { rotulo: string; classe: string }> = {
 
 const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-/** "2027-01-31" -> "Janeiro de 2027" (sem passar por fuso). */
-function mesAno(data: string) {
-  const [ano, mes] = data.split("-").map(Number);
-  const nome = new Date(Date.UTC(ano, mes - 1, 1)).toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" });
-  return `${nome[0].toUpperCase()}${nome.slice(1)} de ${ano}`;
-}
-
 function LogoArena({ nome, logoUrl, className }: { nome: string; logoUrl: string | null; className?: string }) {
   if (logoUrl) {
     // eslint-disable-next-line @next/next/no-img-element
@@ -72,9 +65,11 @@ function CardEtapa({ etapa, hrefApp }: { etapa: EtapaPublica; hrefApp: string })
             {etapa.nivel ? `Categoria ${etapa.nivel}` : etapa.arena}
           </h4>
           <p className="text-sm text-slate-600">
-            {etapa.nivel ? `Sede: ${etapa.arena} · ` : ""}
-            {textoDias(etapa.dias)}
+            {[etapa.nivel && `Sede: ${etapa.arena}`, !etapa.semData && textoDias(etapa.dias)].filter(Boolean).join(" · ")}
           </p>
+          {etapa.semData && (
+            <p className="text-sm font-medium text-amber-800">{mesAno(etapa.dias[0])}: data ainda não definida pela arena</p>
+          )}
           {etapa.modalidades.length > 0 && <p className="text-sm text-slate-600">{etapa.modalidades.join(", ")}</p>}
         </div>
       </div>
@@ -202,10 +197,10 @@ export default async function LigaPublicaPage(props: Props) {
   // a proxima etapa e a do torneio mais perto; junta as outras categorias dela que ainda vao acontecer
   const futuras = liga.temporadas
     .flatMap((t) => t.etapas.map((e) => ({ ...e, temporadaId: t.id })))
-    .filter((e) => e.situacao !== "ENCERRADA" && e.situacao !== "CANCELADA" && e.dias[e.dias.length - 1] >= hoje);
+    .filter((e) => e.situacao !== "ENCERRADA" && e.situacao !== "CANCELADA" && (e.semData || e.dias[e.dias.length - 1] >= hoje));
   const proxima = [...futuras].sort((a, b) => a.dias[0].localeCompare(b.dias[0]))[0];
   const proximas = futuras.filter((e) => e.temporadaId === proxima.temporadaId && e.numero === proxima.numero);
-  const mesmaData = proximas.every((e) => textoDias(e.dias) === textoDias(proxima.dias));
+  const mesmaData = proximas.every((e) => textoQuando(e) === textoQuando(proxima));
   const temInscricao = etapas.some((e) => e.situacao === "INSCRICOES");
   const temporadas = [...liga.temporadas].reverse();
   const arenas = [...new Map(etapas.map((e) => [e.arena.toLowerCase(), e])).values()];
@@ -259,11 +254,11 @@ export default async function LigaPublicaPage(props: Props) {
           {proximas.length > 0 && (
             <div className="mt-8 rounded-2xl bg-white/10 p-4 sm:p-5">
               <p className="text-sm text-slate-300">
-                Próxima: {proxima.numero}ª Etapa{mesmaData && ` · ${textoDias(proxima.dias)}`}
+                Próxima: {proxima.numero}ª Etapa{mesmaData && ` · ${textoQuando(proxima)}`}
               </p>
               <ul className="mt-1 space-y-1 text-lg font-semibold">
                 {proximas.map((e) => (
-                  <li key={e.id}>{[e.nivel && `Categoria ${e.nivel}`, e.arena, !mesmaData && textoDias(e.dias)].filter(Boolean).join(" · ")}</li>
+                  <li key={e.id}>{[e.nivel && `Categoria ${e.nivel}`, e.arena, !mesmaData && textoQuando(e)].filter(Boolean).join(" · ")}</li>
                 ))}
               </ul>
             </div>

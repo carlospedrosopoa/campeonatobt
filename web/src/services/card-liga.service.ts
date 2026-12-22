@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { arenas, categorias, ligaEtapas, ligaTemporadas, ligas, torneios } from "@/db/schema";
 import { getAppAtletaUrl } from "@/lib/app-atleta-url";
 import type { DadosDivulgacao, DadosFundoLiga } from "@/lib/card-liga-desenho";
-import { diasDaEtapa, numerarEtapas } from "@/lib/etapas-liga";
+import { diasDaEtapa, numerarEtapas, semDataDefinida } from "@/lib/etapas-liga";
 import { arenasDoPlay } from "@/services/arenas-play.service";
 
 export type CardLiga = {
@@ -43,6 +43,7 @@ export async function cardLigaDoTorneio(torneioId: string): Promise<CardLiga | n
       nivel: ligaEtapas.nivel,
       logoLiga: ligas.logoUrl,
       data: torneios.dataInicio,
+      dataProvisoria: ligaEtapas.dataProvisoria,
       local: torneios.local,
       sede: torneios.pointIdSede,
       valorPrimeira: torneios.valorPrimeiraInscricao,
@@ -79,6 +80,7 @@ export async function cardLigaDoTorneio(torneioId: string): Promise<CardLiga | n
     t.sede ? arenasDoPlay() : [],
   ]);
 
+  const semData = semDataDefinida({ dataProvisoria: t.dataProvisoria, dataInicio: t.data });
   // o valor do torneio vale antes do valor das categorias, como na inscricao
   const primeira = Number(t.valorPrimeira ?? 0);
   const adicional = Number(t.valorAdicional ?? 0);
@@ -94,14 +96,17 @@ export async function cardLigaDoTorneio(torneioId: string): Promise<CardLiga | n
       arena: t.local.trim(),
       etapa: numerarEtapas(daTemporada).find((e) => e.torneioId === torneioId)?.numero ?? 1,
       nivel: t.nivel,
-      dias: diasDaEtapa(
-        cats.map((c) => c.dataHorario),
-        t.data
-      ),
+      semData,
+      dias: semData
+        ? [t.data]
+        : diasDaEtapa(
+            cats.map((c) => c.dataHorario),
+            t.data
+          ),
       site: SITE,
     },
     divulgacao: {
-      categorias: cats.map((c) => ({ nome: c.nome, dataHorario: c.dataHorario?.toISOString() ?? null })),
+      categorias: cats.map((c) => ({ nome: c.nome, dataHorario: semData ? null : (c.dataHorario?.toISOString() ?? null) })),
       valor,
       detalheValor: primeira && adicional !== primeira ? "por atleta, na 1ª inscrição" : "por atleta, em cada modalidade",
       vagas: iguais(cats.map((c) => c.vagas)),

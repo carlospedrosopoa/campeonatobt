@@ -1,7 +1,7 @@
 // Fundo e divulgacao das etapas da Liga: topo claro (cor de papel do logo) e corpo azul, com a marca da Liga e da
 // arena sede. Sem depender do navegador, como match-card-desenho.ts.
 import { CARD_H, CARD_W, LARANJA_LIGA, caminhoArredondado, textoCabendo, type FontesCard, type ImagemCard } from "@/lib/match-card-desenho";
-import { diaDoHorario, partesDosDias, textoDias } from "@/lib/etapas-liga";
+import { diaDoHorario, mesAno, partesDosDias, textoDias } from "@/lib/etapas-liga";
 
 const PAPEL = "#f5f2ea";
 const AZUL = "#122b40";
@@ -17,6 +17,8 @@ export type DadosFundoLiga = {
   nivel: string | null;
   /** AAAA-MM-DD, em ordem; uma arena com poucas quadras divide as categorias em mais de um dia */
   dias: string[];
+  /** a arena ainda nao definiu o dia: so o mes de `dias` vale */
+  semData: boolean;
   site: string;
 };
 
@@ -118,7 +120,7 @@ export function desenharFundoLiga(ctx: CanvasRenderingContext2D, d: DadosFundoLi
   ctx.textAlign = "left";
   ctx.fillStyle = AZUL;
   ctx.font = `700 58px ${fontes.titulo}`;
-  const quando = textoDias(d.dias);
+  const quando = d.semData ? mesAno(d.dias[0]) : textoDias(d.dias);
   const larguraArena = Math.min(560, W - ctx.measureText(quando).width - 40);
   ctx.fillText(textoCabendo(ctx, d.arena, (px) => `700 ${px}px ${fontes.titulo}`, 58, 34, larguraArena), X, 1800);
   ctx.font = `800 28px ${fontes.texto}`;
@@ -177,7 +179,15 @@ function desenharData(ctx: CanvasRenderingContext2D, todos: string[], fontes: Fo
 
 export function desenharDivulgacaoEtapa(ctx: CanvasRenderingContext2D, fundo: DadosFundoLiga, d: DadosDivulgacao, fontes: FontesCard) {
   desenharFundoLiga(ctx, fundo, fontes);
-  desenharData(ctx, fundo.dias, fontes);
+  if (fundo.semData) {
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(textoCabendo(ctx, nomeNaData(fundo.dias[0], { month: "long" }), (px) => `700 ${px}px ${fontes.titulo}`, 230, 120, W), X - 6, 780);
+    ctx.fillStyle = LARANJA_LIGA;
+    ctx.font = `700 58px ${fontes.titulo}`;
+    ctx.fillText("DATA A DEFINIR PELA ARENA", X, 912);
+  } else desenharData(ctx, fundo.dias, fontes);
 
   let y = 990;
   const alt = d.categorias.length > 3 ? 90 : 104;
@@ -198,7 +208,7 @@ export function desenharDivulgacaoEtapa(ctx: CanvasRenderingContext2D, fundo: Da
     ctx.fillStyle = LARANJA_LIGA;
     ctx.fillText(hora, X + recuo, y + alt / 2 + 4);
     ctx.fillStyle = "#ffffff";
-    const cx = X + recuo + (recuo ? 200 : 230);
+    const cx = fundo.semData ? X : X + recuo + (recuo ? 200 : 230);
     ctx.fillText(textoCabendo(ctx, c.nome, (px) => `700 ${px}px ${fontes.titulo}`, 66, 36, CARD_W - X - cx), cx, y + alt / 2 + 4);
     y += alt;
   }
