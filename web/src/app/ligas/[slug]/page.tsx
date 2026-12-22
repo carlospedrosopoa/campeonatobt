@@ -65,7 +65,7 @@ function CardEtapa({ etapa, hrefApp }: { etapa: EtapaPublica; hrefApp: string })
   return (
     <article className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
       <div className="flex gap-4">
-        <LogoArena nome={etapa.arena} logoUrl={etapa.arenaLogoUrl} className="h-16 w-16" />
+        <LogoArena nome={etapa.arena} logoUrl={etapa.arenaLogoUrl} className="h-24 w-24 sm:h-32 sm:w-32" />
         <div className="min-w-0 flex-1">
           <span className={cn("inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold", s.classe)}>{s.rotulo}</span>
           <h4 className="mt-1 text-lg font-bold leading-snug text-[#0c2340]">
