@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ArrowRight, MapPin, Smartphone, Trophy } from "lucide-react";
 import { LigaRanking } from "@/components/publico/liga-ranking";
 import { getAppAtletaUrl } from "@/lib/app-atleta-url";
+import { agruparEtapas, contarEtapas, textoEtapas } from "@/lib/etapas-liga";
 import { cn, formatarDataOnly } from "@/lib/utils";
 import { buscarLigaPublica, type EtapaPublica, type LigaPublica, type SituacaoEtapa } from "@/services/liga-publica.service";
 
@@ -71,7 +72,7 @@ function CardEtapa({ etapa, hrefApp }: { etapa: EtapaPublica; hrefApp: string })
             {etapa.nivel ? `Categoria ${etapa.nivel}` : etapa.arena}
           </h4>
           <p className="text-sm text-slate-600">
-            {etapa.nivel ? `${etapa.arena} · ` : ""}
+            {etapa.nivel ? `Sede: ${etapa.arena} · ` : ""}
             {formatarDataOnly(etapa.data)}
           </p>
           {etapa.modalidades.length > 0 && <p className="text-sm text-slate-600">{etapa.modalidades.join(", ")}</p>}
@@ -114,18 +115,20 @@ function CardEtapa({ etapa, hrefApp }: { etapa: EtapaPublica; hrefApp: string })
 }
 
 function Calendario({ etapas, hrefApp }: { etapas: EtapaPublica[]; hrefApp: string }) {
-  const meses = [...new Set(etapas.map((e) => e.data.slice(0, 7)))];
   return (
     <div className="space-y-8">
-      {meses.map((m) => (
-        <div key={m}>
-          <h3 className="mb-3 font-semibold text-slate-700">{mesAno(m)}</h3>
+      {agruparEtapas(etapas).map((g) => (
+        <div key={g.numero}>
+          <h3 className="mb-3 text-lg font-bold text-slate-900">
+            {g.numero}ª Etapa{" "}
+            <span className="font-normal text-slate-600">
+              · {[...new Set(g.torneios.map((e) => e.data.slice(0, 7)))].sort().map(mesAno).join(" e ")}
+            </span>
+          </h3>
           <div className="grid gap-4 md:grid-cols-2">
-            {etapas
-              .filter((e) => e.data.startsWith(m))
-              .map((e) => (
-                <CardEtapa key={e.id} etapa={e} hrefApp={hrefApp} />
-              ))}
+            {g.torneios.map((e) => (
+              <CardEtapa key={e.id} etapa={e} hrefApp={hrefApp} />
+            ))}
           </div>
         </div>
       ))}
@@ -196,9 +199,13 @@ export default async function LigaPublicaPage(props: Props) {
   const hrefApp = getAppAtletaUrl();
   const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   const etapas = liga.temporadas.flatMap((t) => t.etapas);
-  const abertas = etapas.filter((e) => e.situacao !== "ENCERRADA" && e.situacao !== "CANCELADA");
-  const proximaData = abertas.map((e) => e.data).filter((d) => d >= hoje).sort()[0];
-  const proximas = abertas.filter((e) => e.data === proximaData);
+  // a proxima etapa e a do torneio mais perto; junta as outras categorias dela que ainda vao acontecer
+  const futuras = liga.temporadas
+    .flatMap((t) => t.etapas.map((e) => ({ ...e, temporadaId: t.id })))
+    .filter((e) => e.situacao !== "ENCERRADA" && e.situacao !== "CANCELADA" && e.data >= hoje);
+  const proxima = [...futuras].sort((a, b) => a.data.localeCompare(b.data))[0];
+  const proximas = futuras.filter((e) => e.temporadaId === proxima.temporadaId && e.numero === proxima.numero);
+  const mesmaData = proximas.every((e) => e.data === proxima.data);
   const temInscricao = etapas.some((e) => e.situacao === "INSCRICOES");
   const temporadas = [...liga.temporadas].reverse();
   const arenas = [...new Map(etapas.map((e) => [e.arena.toLowerCase(), e])).values()];
@@ -252,11 +259,11 @@ export default async function LigaPublicaPage(props: Props) {
           {proximas.length > 0 && (
             <div className="mt-8 rounded-2xl bg-white/10 p-4 sm:p-5">
               <p className="text-sm text-slate-300">
-                {proximas.length > 1 ? "Próximas etapas" : "Próxima etapa"}: {formatarDataOnly(proximaData)}
+                Próxima: {proxima.numero}ª Etapa{mesmaData && ` · ${formatarDataOnly(proxima.data)}`}
               </p>
               <ul className="mt-1 space-y-1 text-lg font-semibold">
                 {proximas.map((e) => (
-                  <li key={e.id}>{[e.nivel && `Categoria ${e.nivel}`, e.arena].filter(Boolean).join(" na ")}</li>
+                  <li key={e.id}>{[e.nivel && `Categoria ${e.nivel}`, e.arena, !mesmaData && formatarDataOnly(e.data)].filter(Boolean).join(" · ")}</li>
                 ))}
               </ul>
             </div>
@@ -294,7 +301,7 @@ export default async function LigaPublicaPage(props: Props) {
             ) : (
               <details key={t.id} className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                 <summary className="cursor-pointer font-semibold text-slate-800">
-                  {t.nome} ({t.etapas.length} {t.etapas.length === 1 ? "etapa" : "etapas"})
+                  {t.nome} ({textoEtapas(contarEtapas(t.etapas))})
                 </summary>
                 <div className="mt-5">
                   <Calendario etapas={t.etapas} hrefApp={hrefApp} />
