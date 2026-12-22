@@ -11,6 +11,8 @@ import {
   type DadosCardPartida,
   type ImagemCard,
 } from "@/lib/match-card-desenho";
+import { desenharDivulgacaoEtapa, desenharFundoLiga } from "@/lib/card-liga-desenho";
+import type { CardLiga } from "@/services/card-liga.service";
 
 // Desenha o card de jogo no servidor com as mesmas funcoes do admin (match-card-desenho.ts).
 // O servidor nao tem as fontes do sistema nem as do admin: registra as mesmas via @fontsource
@@ -53,17 +55,41 @@ async function carregarImagemServidor(url: string): Promise<ImagemCard | null> {
   }
 }
 
-/** PNG do card de jogo, no modelo escolhido no torneio (NOVO | CLASSICO). */
-export async function gerarCardPartidaPng(dados: DadosCardPartida & { layout?: string | null }) {
+const FONTES_CARD = { titulo: '"Barlow Semi Condensed", Inter, sans-serif', texto: "Manrope, Inter, sans-serif" };
+
+async function desenharCardLiga(liga: CardLiga, tipo: "fundo" | "divulgacao") {
   registrarFontes();
   const canvas = createCanvas(CARD_W, CARD_H);
   const ctx = canvas.getContext("2d") as unknown as CanvasRenderingContext2D;
+  const [logoLiga, logoArena] = await Promise.all([
+    liga.logoLigaUrl ? carregarImagemServidor(liga.logoLigaUrl) : null,
+    liga.logoArenaUrl ? carregarImagemServidor(liga.logoArenaUrl) : null,
+  ]);
+  const fundo = { ...liga.fundo, logoLiga, logoArena };
+  if (tipo === "divulgacao") desenharDivulgacaoEtapa(ctx, fundo, liga.divulgacao, FONTES_CARD);
+  else desenharFundoLiga(ctx, fundo, FONTES_CARD);
+  return canvas;
+}
+
+/** PNG da etapa da Liga: so o fundo dos outros cards ou a divulgacao completa. */
+export async function gerarCardLigaPng(liga: CardLiga, tipo: "fundo" | "divulgacao") {
+  return (await desenharCardLiga(liga, tipo)).encode("png");
+}
+
+/** PNG do card de jogo, no modelo escolhido no torneio (NOVO | CLASSICO). */
+export async function gerarCardPartidaPng(dados: DadosCardPartida & { layout?: string | null; liga?: CardLiga | null }) {
+  registrarFontes();
+  const canvas = createCanvas(CARD_W, CARD_H);
+  const ctx = canvas.getContext("2d") as unknown as CanvasRenderingContext2D;
+  const liga = dados.liga;
   const amb: AmbienteCard = {
-    carregarImagem: carregarImagemServidor,
+    // o fundo da Liga e desenhado aqui mesmo, sem passar pela rota
+    carregarImagem: async (url) =>
+      liga && url === dados.templateUrl ? ((await desenharCardLiga(liga, "fundo")) as unknown as ImagemCard) : carregarImagemServidor(url),
     fotosSincronizadas: new Map(),
-    fontes: { titulo: '"Barlow Semi Condensed", Inter, sans-serif', texto: "Manrope, Inter, sans-serif" },
+    fontes: FONTES_CARD,
   };
-  if (layoutClassicoDoTorneio(dados.layout)) await desenharCardPartidaClassico(ctx, dados, amb);
+  if (layoutClassicoDoTorneio(dados.layout, dados.templateUrl)) await desenharCardPartidaClassico(ctx, dados, amb);
   else await desenharCardPartidaNovo(ctx, dados, amb);
   return canvas.encode("png");
 }

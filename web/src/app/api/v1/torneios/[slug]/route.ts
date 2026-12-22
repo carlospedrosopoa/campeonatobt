@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { torneiosService } from "@/services/torneios.service";
+import { fundoLigaUrl } from "@/services/card-liga.service";
 import { requireGlobalAdmin, requireTournamentAdminBySlug, negarCriadorSmart } from "@/lib/torneio-admin-auth";
 
 export async function GET(
@@ -14,7 +15,7 @@ export async function GET(
       return NextResponse.json({ error: "Torneio não encontrado" }, { status: 404 });
     }
 
-    return NextResponse.json(torneio);
+    return NextResponse.json({ ...torneio, fundoLigaUrl: await fundoLigaUrl(torneio) });
   } catch (error) {
     console.error("Erro ao buscar torneio:", error);
     return NextResponse.json({ error: "Erro interno do servidor" }, { status: 500 });

@@ -241,7 +241,7 @@ export default function AdminCategoriaChavePage() {
     const t = (await res.json()) as any;
     setTorneioInfo({
       nome: String(t?.nome || "Torneio"),
-      templateUrl: (t?.templateUrl as string | null | undefined) ?? null,
+      templateUrl: (t?.templateUrl as string | null | undefined) ?? (t?.fundoLigaUrl as string | null | undefined) ?? null,
       cardApenasComFotos: Boolean(t?.cardApenasComFotos),
       layoutCards: (t?.layoutCards as string | null | undefined) ?? null,
     });

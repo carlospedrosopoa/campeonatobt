@@ -355,7 +355,7 @@ export default function AdminCategoriaJogosSuperPage() {
     const t = (await res.json()) as any;
     if (t?.nome) setTorneioNome(String(t.nome));
     setTorneioEsporteNome((t?.esporteNome as string | null | undefined) ?? null);
-    setTorneioTemplateUrl((t?.templateUrl as string | null | undefined) ?? null);
+    setTorneioTemplateUrl((t?.templateUrl as string | null | undefined) ?? (t?.fundoLigaUrl as string | null | undefined) ?? null);
     setTorneioBannerUrl((t?.bannerUrl as string | null | undefined) ?? null);
     setTorneioCardApenasComFotos(Boolean(t?.cardApenasComFotos));
     setTorneioLayoutCards((t?.layoutCards as string | null | undefined) ?? null);

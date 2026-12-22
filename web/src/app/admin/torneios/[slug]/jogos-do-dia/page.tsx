@@ -37,6 +37,7 @@ type Torneio = {
   nome: string;
   bannerUrl: string | null;
   templateUrl: string | null;
+  fundoLigaUrl?: string | null;
   layoutCards?: string | null;
   superCampeonato?: boolean | null;
 };
@@ -398,7 +399,7 @@ export default function AdminJogosDoDiaPage() {
         superCampeonato: Boolean(torneio?.superCampeonato),
         torneioNome: torneio?.nome || "Torneio",
         categoriaNome: p.categoriaNome || "Categoria",
-        templateUrl: torneio?.templateUrl,
+        templateUrl: torneio?.templateUrl ?? torneio?.fundoLigaUrl,
         layout: torneio?.layoutCards ?? null,
         syncFotosUrl: `/api/public/torneios/${slug}/categorias/${p.categoriaId}/partidas/${p.id}/sincronizar-fotos`,
         salvarNoGcs: true,

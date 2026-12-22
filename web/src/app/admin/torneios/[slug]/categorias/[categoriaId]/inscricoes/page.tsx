@@ -219,7 +219,7 @@ export default function AdminCategoriaInscricoesPage() {
         setTorneioLayoutCards((t?.layoutCards as string | null | undefined) ?? null);
         setTorneioTemplateInscricaoUrl(
           (t?.templateInscricaoUrl as string | null | undefined) ??
-            (t?.templateUrl as string | null | undefined) ??
+            (t?.templateUrl as string | null | undefined) ?? (t?.fundoLigaUrl as string | null | undefined) ??
             null
         );
       }

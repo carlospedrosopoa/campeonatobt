@@ -38,7 +38,9 @@ export type AmbienteCard = {
 };
 
 /** Modelo do card pelo campo do torneio; sem ele, NEXT_PUBLIC_CARD_LAYOUT=novo liga o novo (padrao: classico). */
-export function layoutClassicoDoTorneio(layoutTorneio?: string | null) {
+export function layoutClassicoDoTorneio(layoutTorneio?: string | null, templateUrl?: string | null) {
+  // o fundo da Liga foi desenhado para o modelo novo
+  if (ehFundoLiga(templateUrl)) return false;
   if (layoutTorneio) return layoutTorneio.toUpperCase() === "CLASSICO";
   return (process.env.NEXT_PUBLIC_CARD_LAYOUT || "").toLowerCase() !== "novo";
 }
@@ -240,6 +242,23 @@ export const CARD_H = 1920;
 export const MARGEM_TOPO = 600;
 export const MARGEM_BASE = 1660;
 export const COR_DESTAQUE = "#35c9e0";
+export const LARANJA_LIGA = "#f27a1e";
+
+/** O fundo das etapas da Liga vem de /api/v1/torneios/[slug]/card-liga, no lugar do template do torneio. */
+export function ehFundoLiga(templateUrl?: string | null) {
+  return /\/card-liga$/.test(templateUrl ?? "");
+}
+
+const destaquePorCard = new WeakMap<object, string>();
+
+/** Chamar ao desenhar o template: na Liga o destaque do card e laranja. */
+export function definirDestaque(ctx: CanvasRenderingContext2D, templateUrl?: string | null) {
+  destaquePorCard.set(ctx, ehFundoLiga(templateUrl) ? LARANJA_LIGA : COR_DESTAQUE);
+}
+
+export function corDestaque(ctx: CanvasRenderingContext2D) {
+  return destaquePorCard.get(ctx) ?? COR_DESTAQUE;
+}
 export const COR_FUNDO_BLOCO = "rgba(6,18,28,0.74)";
 
 export type FontesCard = { titulo: string; texto: string };
@@ -259,7 +278,7 @@ export function desenharBloco(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.fillStyle = COR_FUNDO_BLOCO;
   ctx.fill();
   ctx.lineWidth = destaque ? 4 : 2;
-  ctx.strokeStyle = destaque ? COR_DESTAQUE : "rgba(255,255,255,0.14)";
+  ctx.strokeStyle = destaque ? corDestaque(ctx) : "rgba(255,255,255,0.14)";
   ctx.stroke();
 }
 
@@ -296,7 +315,7 @@ export function desenharAvatarNovo(
   }
   ctx.restore();
   ctx.lineWidth = Math.max(5, Math.round(tamanho * 0.028));
-  ctx.strokeStyle = COR_DESTAQUE;
+  ctx.strokeStyle = corDestaque(ctx);
   ctx.beginPath();
   ctx.arc(cx, cy, raio - ctx.lineWidth / 2, 0, Math.PI * 2);
   ctx.stroke();
@@ -474,6 +493,7 @@ export async function desenharCardPartidaClassico(ctx: CanvasRenderingContext2D,
 
 /** Card de jogo no modelo novo (1080x1920): programacao antes do jogo, resultado depois. */
 export async function desenharCardPartidaNovo(ctx: CanvasRenderingContext2D, params: DadosCardPartida, amb: AmbienteCard) {
+  definirDestaque(ctx, params.templateUrl);
   const template = params.templateUrl ? await amb.carregarImagem(params.templateUrl) : null;
   if (template) {
     ctx.drawImage(template, 0, 0, CARD_W, CARD_H);
@@ -520,7 +540,7 @@ export async function desenharCardPartidaNovo(ctx: CanvasRenderingContext2D, par
     const linhaTopo = [params.categoriaNome, partida.rodadaNome || fase].filter(Boolean).join(" · ").toUpperCase();
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillStyle = COR_DESTAQUE;
+    ctx.fillStyle = corDestaque(ctx);
     ctx.fillText(textoCabendo(ctx, linhaTopo, (px) => `700 ${px}px ${fontes.titulo}`, 38, 26, larguraUtil), margemX, y);
     y += 50;
 
@@ -590,7 +610,7 @@ export async function desenharCardPartidaNovo(ctx: CanvasRenderingContext2D, par
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
       ctx.font = `700 92px ${fontes.titulo}`;
-      ctx.fillStyle = venceu ? COR_DESTAQUE : "rgba(255,255,255,0.55)";
+      ctx.fillStyle = venceu ? corDestaque(ctx) : "rgba(255,255,255,0.55)";
       for (let i = valores.length - 1; i >= 0; i -= 1) {
         ctx.fillText(valores[i], direita, bloco.y + alturaBloco / 2 + 4);
         direita -= ctx.measureText(valores[i]).width + 26;
@@ -625,7 +645,7 @@ export async function desenharCardPartidaNovo(ctx: CanvasRenderingContext2D, par
   ctx.stroke();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = COR_DESTAQUE;
+  ctx.fillStyle = corDestaque(ctx);
   ctx.font = `italic 700 64px ${fontes.titulo}`;
   ctx.fillText("VS", CARD_W / 2, vsY + 2);
 }
