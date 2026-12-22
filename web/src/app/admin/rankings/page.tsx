@@ -81,7 +81,7 @@ export default function RankingsPage() {
             <Card className="h-full overflow-hidden transition-shadow hover:shadow-md">
               {r.imagemUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={r.imagemUrl} alt="" className="h-32 w-full object-cover" />
+                <img src={r.imagemUrl} alt="" className="h-32 w-full bg-sand object-contain p-3" />
               ) : (
                 <div className="flex h-32 items-center justify-center bg-sand-2 text-muted">
                   <Medal className="h-10 w-10" />

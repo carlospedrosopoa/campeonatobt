@@ -228,7 +228,7 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
       ) : (
         ranking.imagemUrl && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={ranking.imagemUrl} alt="" className="max-h-56 w-full rounded-[14px] object-cover" />
+          <img src={ranking.imagemUrl} alt="" className="h-44 w-full rounded-[14px] bg-sand object-contain p-3" />
         )
       )}
 
