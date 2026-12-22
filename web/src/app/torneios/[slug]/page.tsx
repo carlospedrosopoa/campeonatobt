@@ -7,6 +7,7 @@ import { BarChart3, Calendar, Clock, MapPin, Trophy, Users, Info, Ticket, Smartp
 import Link from "next/link";
 import { getAppAtletaUrl } from "@/lib/app-atleta-url";
 import { formatarDataOnly } from "@/lib/utils";
+import { ligaDoTorneio } from "@/services/liga-publica.service";
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +26,7 @@ export default async function TorneioDetalhesPage({ params }: PageProps) {
   const categorias = await categoriasService.listarPorTorneio(torneio.id);
   const podiosCategorias = await torneioResultadosService.listarPodioPorTorneio(torneio.id);
   const apoiadores = await apoiadoresService.listarPorTorneio(torneio.id);
+  const liga = await ligaDoTorneio(torneio.id);
   const hrefInscricao = getAppAtletaUrl();
 
   function formatarDataHoraCategoria(value: any) {
@@ -77,6 +79,12 @@ export default async function TorneioDetalhesPage({ params }: PageProps) {
                 <MapPin className="h-5 w-5 text-orange-400" />
                 <span>{torneio.local}</span>
               </div>
+              {liga && (
+                <Link href={`/ligas/${liga.slug}`} className="flex items-center gap-2 font-semibold underline underline-offset-4">
+                  <Trophy className="h-5 w-5 text-orange-400" />
+                  Etapa da {liga.nome}: ver ranking e calendário
+                </Link>
+              )}
             </div>
           </div>
         </div>
