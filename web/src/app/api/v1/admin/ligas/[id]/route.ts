@@ -9,6 +9,7 @@ import {
   detalharLiga,
   excluirLiga,
   excluirTemporada,
+  definirDataEtapa,
   gerarEtapa,
   opcoesRanking,
   registrarRepasse,
@@ -69,7 +70,8 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
  *   criarTemporada (nome) | renomearTemporada (temporadaId, nome) | excluirTemporada (temporadaId)
  *   adicionarEtapa (temporadaId, torneioId, nivel?) | editarEtapa (etapaId, nivel?, temporadaId?) | removerEtapa (etapaId)
  *   arenas: arenas do Play na Quadra para escolher a sede
- *   gerarEtapa (temporadaId, itens: [{ modeloId, arenaId, data }]): copia o ultimo torneio de cada nivel
+ *   gerarEtapa (temporadaId, itens: [{ modeloId, arenaId, data }]): copia o ultimo torneio de cada nivel; data AAAA-MM = so o mes previsto
+ *   definirData (etapaId, data): etapa que estava so com o mes previsto
  *   repasse (etapaId, feitoEm: AAAA-MM-DD ou vazio para desfazer, valor: total repassado, obs?)
  */
 export async function POST(request: NextRequest, { params }: Ctx) {
@@ -88,6 +90,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     if (b.acao === "renomearTemporada") await renomearTemporada(id, temporadaId, b.nome);
     else if (b.acao === "excluirTemporada") await excluirTemporada(id, temporadaId);
     else if (b.acao === "editarEtapa") await atualizarEtapa(id, etapaId, { nivel: b.nivel, temporadaId: b.temporadaId });
+    else if (b.acao === "definirData") await definirDataEtapa(id, etapaId, b.data);
     else if (b.acao === "removerEtapa") await removerEtapa(id, etapaId);
     else if (b.acao === "repasse") await registrarRepasse(id, etapaId, b.feitoEm, b.valor, b.obs);
     else return NextResponse.json({ error: "Ação inválida" }, { status: 400 });

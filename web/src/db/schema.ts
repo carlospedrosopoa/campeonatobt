@@ -713,6 +713,8 @@ export const ligaEtapas = pgTable('liga_etapas', {
   temporadaId: uuid('temporada_id').references(() => ligaTemporadas.id, { onDelete: 'cascade' }).notNull(),
   torneioId: uuid('torneio_id').references(() => torneios.id, { onDelete: 'cascade' }).notNull().unique(),
   nivel: text('nivel'),
+  // data ainda nao definida pela arena: ultimo dia do mes previsto; vale enquanto for igual ao dataInicio do torneio
+  dataProvisoria: date('data_provisoria'),
   // repasse a arena sede ja feito (data e total repassado) e observacao (ex.: comprovante, ajuste)
   repasseFeitoEm: date('repasse_feito_em'),
   repasseValor: decimal('repasse_valor', { precision: 10, scale: 2 }),

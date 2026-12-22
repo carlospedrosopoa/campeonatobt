@@ -6,6 +6,7 @@ import { Check, Copy, Undo2, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState } from "@/components/admin/ui";
 import { campo, formatarData } from "@/components/admin/rankings/ranking-form";
+import { textoQuando } from "@/lib/etapas-liga";
 
 export type Repasse = { arena: number; operacao: number; plataforma: number };
 export type FinanceiroEtapa = { inscricoes: number; pagas: number; recebido: number; aReceber: number };
@@ -15,7 +16,8 @@ export type EtapaRepasse = {
   nivel: string | null;
   torneio: string;
   slug: string;
-  dataInicio: string;
+  dias: string[];
+  semData: boolean;
   local: string;
   repasseFeitoEm: string | null;
   /** total ja repassado a arena */
@@ -44,7 +46,7 @@ function extrato(liga: string, temporada: string, e: EtapaRepasse, r: Repasse) {
   const c = calcularRepasse(e.financeiro, r);
   return [
     `*${liga} · ${temporada} · ${e.numero}ª Etapa${e.nivel ? ` · Categoria ${e.nivel}` : ""}*`,
-    `${e.torneio} · ${formatarData(e.dataInicio)}`,
+    `${e.torneio} · ${textoQuando(e)}`,
     `Arena sede: ${e.local}`,
     "",
     `Inscrições pagas: ${e.financeiro.pagas} · Recebido: ${BRL(e.financeiro.recebido)}`,
@@ -219,7 +221,7 @@ function EtapaRepasseLinha({
         <div className="min-w-0">
           <p className="text-[11px] font-extrabold uppercase tracking-[0.06em] text-muted">
             {etapa.numero}ª Etapa
-            {etapa.nivel && ` · Categoria ${etapa.nivel}`} · {formatarData(etapa.dataInicio)}
+            {etapa.nivel && ` · Categoria ${etapa.nivel}`} · {textoQuando(etapa)}
           </p>
           <Link href={`/admin/torneios/${etapa.slug}/cobranca`} className="text-sm font-bold text-ink hover:underline">
             {etapa.torneio}

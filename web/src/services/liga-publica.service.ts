@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { arenas, categorias, ligaEtapas, ligaTemporadas, ligas, torneios, type FaixaColocacao } from "@/db/schema";
 import { FAIXA_LABEL } from "@/lib/faixas-colocacao";
-import { diasDaEtapa, numerarEtapas } from "@/lib/etapas-liga";
+import { diasDaEtapa, numerarEtapas, semDataDefinida } from "@/lib/etapas-liga";
 import { classificar, contaNo, type Criterio } from "@/lib/ranking-classificacao";
 import { arenasDoPlay } from "@/services/arenas-play.service";
 import { detalharRanking } from "@/services/rankings.service";
@@ -18,6 +18,8 @@ export type EtapaPublica = {
   data: string;
   /** dias com jogos, pelas categorias */
   dias: string[];
+  /** a arena ainda nao definiu o dia: so o mes de `dias` vale */
+  semData: boolean;
   arena: string;
   arenaLogoUrl: string | null;
   situacao: SituacaoEtapa;
@@ -108,6 +110,7 @@ export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
       torneioId: torneios.id,
       slug: torneios.slug,
       data: torneios.dataInicio,
+      dataProvisoria: ligaEtapas.dataProvisoria,
       local: torneios.local,
       logoUrl: torneios.logoUrl,
       status: torneios.status,
@@ -151,15 +154,19 @@ export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
     const situacao = situacaoEtapa(l.status, l.oculto);
     // cadastro atual no Play; se ele nao responder, a copia guardada nos torneios
     const sede = l.sede ? (sedesPlay.find((a) => a.id === l.sede) ?? sedesArena.find((a) => a.pointId === l.sede)) : undefined;
+    const semData = semDataDefinida({ dataProvisoria: l.dataProvisoria, dataInicio: l.data });
     t.torneioIds.push(l.torneioId);
     t.etapas.push({
       id: l.id,
       nivel: l.nivel,
       data: l.data,
-      dias: diasDaEtapa(
-        cats.filter((c) => c.torneioId === l.torneioId).map((c) => c.dataHorario),
-        l.data
-      ),
+      semData,
+      dias: semData
+        ? [l.data]
+        : diasDaEtapa(
+            cats.filter((c) => c.torneioId === l.torneioId).map((c) => c.dataHorario),
+            l.data
+          ),
       arena: (sede?.nome ?? l.local).trim(),
       arenaLogoUrl: sede?.logoUrl ?? null,
       situacao,

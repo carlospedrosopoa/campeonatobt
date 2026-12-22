@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Alert, Badge, Button } from "@/components/admin/ui";
-import { textoDaNovaEtapa } from "@/lib/etapas-liga";
+import { mesAno, textoDaNovaEtapa } from "@/lib/etapas-liga";
 import { campo, formatarData } from "@/components/admin/rankings/ranking-form";
 
 type EtapaBase = { torneioId: string; torneio: string; nivel: string | null; dataInicio: string; numero: number; local: string; sede: string | null };
@@ -34,6 +34,15 @@ function diaSeguinte(data: string) {
   return new Date(Date.parse(`${data}T00:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
+/** Os 12 meses que a proxima etapa pode ter: do mes seguinte ao da ultima (ou do atual) em diante. */
+function mesesPossiveis(depoisDe: string | null) {
+  const [ano, mes] = (depoisDe ?? new Date().toLocaleDateString("en-CA")).split("-").map(Number);
+  return Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(ano, mes - 1 + i + (depoisDe ? 1 : 0), 1)).toISOString().slice(0, 7));
+}
+
+type Linha = { arenaId: string; data: string; semData: boolean };
+const VAZIA: Linha = { arenaId: "", data: "", semData: false };
+
 /** Escolhe so a arena sede e a data de cada categoria; o resto vem do ultimo torneio dela. */
 export function GerarEtapa({
   modelos,
@@ -49,7 +58,7 @@ export function GerarEtapa({
 }) {
   const { id } = useParams<{ id: string }>();
   const [arenas, setArenas] = useState<{ id: string; nome: string }[] | null>(null);
-  const [linhas, setLinhas] = useState<Record<string, { arenaId: string; data: string }>>({});
+  const [linhas, setLinhas] = useState<Record<string, Linha>>({});
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -67,7 +76,7 @@ export function GerarEtapa({
       .catch((e) => setErro(e.message));
   }, [id]);
 
-  const linha = (torneioId: string) => linhas[torneioId] ?? { arenaId: "", data: "" };
+  const linha = (torneioId: string) => linhas[torneioId] ?? VAZIA;
 
   /** Mesmo nome que o servidor vai gravar (gerarEtapa). */
   function nomeNovo(m: ModeloEtapa) {
@@ -79,15 +88,20 @@ export function GerarEtapa({
     return textoDaNovaEtapa(modelo.torneio, sedeAntiga, maisRecente?.local.trim() ?? arena.nome, m.numero);
   }
 
-  function mudar(torneioId: string, d: Partial<{ arenaId: string; data: string }>) {
-    setLinhas((prev) => ({ ...prev, [torneioId]: { ...(prev[torneioId] ?? { arenaId: "", data: "" }), ...d } }));
+  function mudar(torneioId: string, d: Partial<Linha>) {
+    setLinhas((prev) => ({ ...prev, [torneioId]: { ...(prev[torneioId] ?? VAZIA), ...d } }));
   }
 
   /** As categorias costumam ser no mesmo dia: ao sair do campo, a data vai para as que estao sem data. */
-  function repetirData(data: string) {
+  function repetirData(data: string, semData: boolean) {
     if (!data) return;
     setLinhas((prev) =>
-      Object.fromEntries(modelos.map((m) => [m.torneioId, { arenaId: prev[m.torneioId]?.arenaId ?? "", data: prev[m.torneioId]?.data || data }]))
+      Object.fromEntries(
+        modelos.map((m) => {
+          const l = prev[m.torneioId] ?? VAZIA;
+          return [m.torneioId, l.data ? l : { ...l, data, semData }];
+        })
+      )
     );
   }
 
@@ -97,11 +111,11 @@ export function GerarEtapa({
       onSubmit={async (e) => {
         e.preventDefault();
         const itens = modelos
-          .map((m) => ({ modeloId: m.torneioId, ...linha(m.torneioId) }))
+          .map((m) => ({ modeloId: m.torneioId, arenaId: linha(m.torneioId).arenaId, data: linha(m.torneioId).data }))
           // sem arena, a categoria fica de fora (a data pode ter sido preenchida sozinha)
           .filter((i) => i.arenaId);
         if (!itens.length) return setErro("Escolha a arena sede de pelo menos uma categoria");
-        if (itens.some((i) => !i.data)) return setErro("Informe a data de cada torneio");
+        if (itens.some((i) => !i.data)) return setErro("Informe a data ou o mês previsto de cada torneio");
         setSalvando(true);
         setErro(null);
         try {
@@ -113,7 +127,7 @@ export function GerarEtapa({
       }}
     >
       <p className="text-sm text-ink-2">
-        Escolha só a arena e a data. Categorias, vagas, valores, regras, Pix, banner e modelos de card são copiados do último torneio de cada
+        Escolha só a arena e a data (ou só o mês, se a arena ainda não definiu o dia). Categorias, vagas, valores, regras, Pix, banner e modelos de card são copiados do último torneio de cada
         categoria, sem as inscrições. Os novos torneios nascem em rascunho e ocultos.
       </p>
       {erro && <Alert>{erro}</Alert>}
@@ -146,18 +160,43 @@ export function GerarEtapa({
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className="block text-[13px] font-bold text-ink">Data</span>
-                <input
-                  type="date"
-                  className={campo.replace("w-full", "w-44")}
-                  value={linha(m.torneioId).data}
-                  min={m.depoisDe ? diaSeguinte(m.depoisDe) : undefined}
-                  title={m.depoisDe ? `Depois de ${formatarData(m.depoisDe)}` : undefined}
-                  onChange={(e) => mudar(m.torneioId, { data: e.target.value })}
-                  onBlur={(e) => repetirData(e.target.value)}
-                />
+                <span className="block text-[13px] font-bold text-ink">{linha(m.torneioId).semData ? "Mês previsto" : "Data"}</span>
+                {linha(m.torneioId).semData ? (
+                  <select
+                    className={campo.replace("w-full", "w-44")}
+                    value={linha(m.torneioId).data}
+                    onChange={(e) => mudar(m.torneioId, { data: e.target.value })}
+                    onBlur={(e) => repetirData(e.target.value, true)}
+                  >
+                    <option value="">Escolha o mês</option>
+                    {mesesPossiveis(m.depoisDe).map((mes) => (
+                      <option key={mes} value={mes}>
+                        {mesAno(mes)}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="date"
+                    className={campo.replace("w-full", "w-44")}
+                    value={linha(m.torneioId).data}
+                    min={m.depoisDe ? diaSeguinte(m.depoisDe) : undefined}
+                    title={m.depoisDe ? `Depois de ${formatarData(m.depoisDe)}` : undefined}
+                    onChange={(e) => mudar(m.torneioId, { data: e.target.value })}
+                    onBlur={(e) => repetirData(e.target.value, false)}
+                  />
+                )}
               </label>
             </div>
+            <label className="flex items-center gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                className="h-4 w-4"
+                checked={linha(m.torneioId).semData}
+                onChange={(e) => mudar(m.torneioId, { semData: e.target.checked, data: "" })}
+              />
+              A arena ainda não definiu a data
+            </label>
           </li>
         ))}
       </ul>
