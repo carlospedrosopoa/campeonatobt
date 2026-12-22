@@ -11,6 +11,7 @@ export type Repasse = { arena: number; operacao: number; plataforma: number };
 export type FinanceiroEtapa = { inscricoes: number; pagas: number; recebido: number; aReceber: number };
 export type EtapaRepasse = {
   id: string;
+  numero: number;
   nivel: string | null;
   torneio: string;
   slug: string;
@@ -39,10 +40,10 @@ export function calcularRepasse(f: FinanceiroEtapa, r: Repasse) {
   return { arena, operacao, plataforma, diferenca };
 }
 
-function extrato(liga: string, temporada: string, numero: number, e: EtapaRepasse, r: Repasse) {
+function extrato(liga: string, temporada: string, e: EtapaRepasse, r: Repasse) {
   const c = calcularRepasse(e.financeiro, r);
   return [
-    `*${liga} · ${temporada} · Etapa ${numero}${e.nivel ? ` (${e.nivel})` : ""}*`,
+    `*${liga} · ${temporada} · ${e.numero}ª Etapa${e.nivel ? ` · Categoria ${e.nivel}` : ""}*`,
     `${e.torneio} · ${formatarData(e.dataInicio)}`,
     `Arena sede: ${e.local}`,
     "",
@@ -125,13 +126,12 @@ function TemporadaRepasseCard({
       ) : (
         <>
           <ul className="divide-y divide-line">
-            {temporada.etapas.map((e, i) => (
+            {temporada.etapas.map((e) => (
               <EtapaRepasseLinha
                 key={e.id}
                 etapa={e}
-                numero={i + 1}
                 repasse={repasse}
-                textoExtrato={extrato(liga, temporada.nome, i + 1, e, repasse)}
+                textoExtrato={extrato(liga, temporada.nome, e, repasse)}
                 onRegistrar={onRegistrar}
               />
             ))}
@@ -180,13 +180,11 @@ function Valor({ rotulo, valor, destaque }: { rotulo: string; valor: string; des
 
 function EtapaRepasseLinha({
   etapa,
-  numero,
   repasse,
   textoExtrato,
   onRegistrar,
 }: {
   etapa: EtapaRepasse;
-  numero: number;
   repasse: Repasse;
   textoExtrato: string;
   onRegistrar: (etapaId: string, feitoEm: string, valor: number, obs: string) => Promise<void>;
@@ -220,8 +218,8 @@ function EtapaRepasseLinha({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[11px] font-extrabold uppercase tracking-[0.06em] text-muted">
-            Etapa {numero}
-            {etapa.nivel && ` · ${etapa.nivel}`} · {formatarData(etapa.dataInicio)}
+            {etapa.numero}ª Etapa
+            {etapa.nivel && ` · Categoria ${etapa.nivel}`} · {formatarData(etapa.dataInicio)}
           </p>
           <Link href={`/admin/torneios/${etapa.slug}/cobranca`} className="text-sm font-bold text-ink hover:underline">
             {etapa.torneio}

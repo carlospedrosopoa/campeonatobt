@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { arenas, categorias, ligaEtapas, ligaTemporadas, ligas, torneios, type FaixaColocacao } from "@/db/schema";
 import { FAIXA_LABEL } from "@/lib/faixas-colocacao";
+import { numerarEtapas } from "@/lib/etapas-liga";
 import { classificar, contaNo, type Criterio } from "@/lib/ranking-classificacao";
 import { detalharRanking } from "@/services/rankings.service";
 import { torneioResultadosService } from "@/services/torneio-resultados.service";
@@ -10,6 +11,8 @@ export type SituacaoEtapa = "EM_BREVE" | "INSCRICOES" | "ACONTECENDO" | "ENCERRA
 
 export type EtapaPublica = {
   id: string;
+  /** etapa da temporada: os torneios de cada nivel com o mesmo numero formam uma etapa */
+  numero: number;
   nivel: string | null;
   data: string;
   arena: string;
@@ -137,7 +140,7 @@ export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
     liga.rankingId ? detalharRanking(liga.rankingId) : null,
   ]);
 
-  const temporadas: { id: string; nome: string; torneioIds: string[]; etapas: EtapaPublica[] }[] = [];
+  const temporadas: { id: string; nome: string; torneioIds: string[]; etapas: Omit<EtapaPublica, "numero">[] }[] = [];
   for (const l of linhas) {
     let t = temporadas.find((x) => x.id === l.temporadaId);
     if (!t) temporadas.push((t = { id: l.temporadaId, nome: l.temporada, torneioIds: [], etapas: [] }));
@@ -172,7 +175,7 @@ export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
     inscricao: r && r.arena + r.operacao + r.plataforma > 0 ? { ...r, total: r.arena + r.operacao + r.plataforma } : null,
     limiteDuplas: vagas.size === 1 && limite ? limite : null,
     atletaInformaPlacar: futuras.length > 0 && futuras.every((l) => l.atletaInformaPlacar),
-    temporadas: temporadas.map(({ id, nome, etapas }) => ({ id, nome, etapas })),
+    temporadas: temporadas.map(({ id, nome, etapas }) => ({ id, nome, etapas: numerarEtapas(etapas) })),
     ranking: ranking ? rankingPublico(ranking, temporadas) : null,
   };
 }

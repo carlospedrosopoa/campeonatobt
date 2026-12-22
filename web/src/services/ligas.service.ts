@@ -14,6 +14,7 @@ import {
   torneios,
   type RepasseLiga,
 } from "@/db/schema";
+import { contarEtapas, numerarEtapas } from "@/lib/etapas-liga";
 import { slugify } from "@/lib/utils";
 
 export class ErroLiga extends Error {
@@ -102,7 +103,7 @@ function nivelValido(v: unknown) {
 }
 
 export async function listarLigas() {
-  return db
+  const lista = db
     .select({
       id: ligas.id,
       nome: ligas.nome,
@@ -110,11 +111,23 @@ export async function listarLigas() {
       logoUrl: ligas.logoUrl,
       ranking: rankings.nome,
       temporadas: sql<number>`(select count(*)::int from ${ligaTemporadas} where ${ligaTemporadas.ligaId} = ${ligas.id})`,
-      etapas: sql<number>`(select count(*)::int from ${ligaEtapas} inner join ${ligaTemporadas} on ${ligaTemporadas.id} = ${ligaEtapas.temporadaId} where ${ligaTemporadas.ligaId} = ${ligas.id})`,
     })
     .from(ligas)
     .leftJoin(rankings, eq(rankings.id, ligas.rankingId))
     .orderBy(asc(ligas.nome));
+  const vinculos = db
+    .select({ ligaId: ligaTemporadas.ligaId, temporadaId: ligaTemporadas.id, nivel: ligaEtapas.nivel })
+    .from(ligaEtapas)
+    .innerJoin(ligaTemporadas, eq(ligaTemporadas.id, ligaEtapas.temporadaId));
+  const [linhas, torneiosDaLiga] = await Promise.all([lista, vinculos]);
+  return linhas.map((l) => {
+    const daLiga = torneiosDaLiga.filter((v) => v.ligaId === l.id);
+    const temporadas = [...new Set(daLiga.map((v) => v.temporadaId))];
+    return {
+      ...l,
+      etapas: temporadas.reduce((n, t) => n + contarEtapas(numerarEtapas(daLiga.filter((v) => v.temporadaId === t))), 0),
+    };
+  });
 }
 
 export async function criarLiga(d: DadosLiga) {
@@ -237,8 +250,7 @@ export async function detalharLiga(id: string) {
     liga,
     temporadas: temporadas.map((t) => ({
       ...t,
-      etapas: etapas
-        .filter((e) => e.temporadaId === t.id)
+      etapas: numerarEtapas(etapas.filter((e) => e.temporadaId === t.id))
         .map((e) => ({
           ...e,
           repasseValor: Number(e.repasseValor ?? 0),

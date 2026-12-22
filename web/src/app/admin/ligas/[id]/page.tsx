@@ -7,12 +7,14 @@ import { CalendarDays, ExternalLink, Flag, MapPin, Medal, Pencil, Plus, Trash2, 
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, LinkButton, PageHeader, TorneioStatusBadge } from "@/components/admin/ui";
 import { LigaForm, repasseParaForm, type OpcaoRanking } from "@/components/admin/ligas/liga-form";
 import { RepasseLiga, type FinanceiroEtapa, type Repasse } from "@/components/admin/ligas/repasse";
+import { agruparEtapas, contarEtapas, textoEtapas } from "@/lib/etapas-liga";
 import { cn } from "@/lib/utils";
 import { campo, formatarData } from "@/components/admin/rankings/ranking-form";
 
 type CategoriaEtapa = { id: string; nome: string; genero: string; lancadaEm: string | null };
 type Etapa = {
   id: string;
+  numero: number;
   temporadaId: string;
   nivel: string | null;
   torneioId: string;
@@ -267,12 +269,12 @@ function TemporadaCard({
     <Card>
       <CardHeader
         title={temporada.nome}
-        description={`${total} ${total === 1 ? "etapa" : "etapas"}`}
+        description={`${textoEtapas(contarEtapas(temporada.etapas))} · ${total} ${total === 1 ? "torneio" : "torneios"}`}
         actions={
           <>
             {!adicionando && (
               <Button variant="primary" icon={<Plus />} onClick={() => setAdicionando(true)}>
-                Adicionar etapa
+                Adicionar torneio
               </Button>
             )}
             <Button size="sm" variant="ghost" aria-label="Renomear temporada" icon={<Pencil />} onClick={() => setRenomeando(true)} />
@@ -313,13 +315,20 @@ function TemporadaCard({
         />
       )}
       {total === 0 ? (
-        <p className="p-4 text-sm text-muted sm:px-5">Nenhuma etapa ainda. Vincule os torneios desta temporada, inclusive os que ainda estão em rascunho.</p>
+        <p className="p-4 text-sm text-muted sm:px-5">Nenhuma etapa ainda. Vincule os torneios desta temporada, inclusive os rascunhos: o primeiro de cada nível forma a 1ª Etapa, o segundo a 2ª, e assim por diante.</p>
       ) : (
-        <ul className="divide-y divide-line">
-          {temporada.etapas.map((e, i) => (
-            <EtapaLinha key={e.id} etapa={e} numero={i + 1} temporadas={temporadas} rankingId={rankingId} acao={acao} acaoComAviso={acaoComAviso} />
+        <div className="divide-y divide-line">
+          {agruparEtapas(temporada.etapas).map((g) => (
+            <section key={g.numero}>
+              <h3 className="bg-sand px-4 py-2 text-[13px] font-extrabold text-ink sm:px-5">{g.numero}ª Etapa</h3>
+              <ul className="divide-y divide-line">
+                {g.torneios.map((e) => (
+                  <EtapaLinha key={e.id} etapa={e} temporadas={temporadas} rankingId={rankingId} acao={acao} acaoComAviso={acaoComAviso} />
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
     </Card>
   );
@@ -327,14 +336,12 @@ function TemporadaCard({
 
 function EtapaLinha({
   etapa,
-  numero,
   temporadas,
   rankingId,
   acao,
   acaoComAviso,
 }: {
   etapa: Etapa;
-  numero: number;
   temporadas: Temporada[];
   rankingId: string | null;
   acao: (body: Record<string, unknown>) => Promise<unknown>;
@@ -350,10 +357,9 @@ function EtapaLinha({
   return (
     <li className="px-4 py-3 sm:px-5">
       <div className="flex items-start gap-3">
-        <span className="w-14 shrink-0 pt-0.5 text-[11px] font-extrabold uppercase tracking-[0.06em] text-muted">Etapa {numero}</span>
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            {etapa.nivel && <Badge tone="dark">{etapa.nivel}</Badge>}
+            {etapa.nivel && <Badge tone="dark">Categoria {etapa.nivel}</Badge>}
             <Link href={`/admin/torneios/${etapa.slug}`} className="text-sm font-bold text-ink hover:underline">
               {etapa.torneio}
             </Link>
@@ -386,11 +392,11 @@ function EtapaLinha({
               <span className="hidden sm:inline">Lançar</span>
             </LinkButton>
           )}
-          <Button size="sm" variant="ghost" aria-label="Editar etapa" icon={<Pencil />} onClick={() => setEditando(!editando)} />
+          <Button size="sm" variant="ghost" aria-label="Editar nível e temporada" icon={<Pencil />} onClick={() => setEditando(!editando)} />
           <Button
             size="sm"
             variant="ghost"
-            aria-label="Remover etapa"
+            aria-label="Tirar da liga"
             icon={<X />}
             onClick={() => {
               if (confirm(`Tirar "${etapa.torneio}" da liga? O torneio e os pontos já lançados continuam.`)) {
@@ -402,7 +408,7 @@ function EtapaLinha({
       </div>
       {editando && (
         <form
-          className="mt-3 flex flex-wrap items-end gap-2 rounded-[12px] bg-sand p-3 sm:ml-[68px]"
+          className="mt-3 flex flex-wrap items-end gap-2 rounded-[12px] bg-sand p-3"
           onSubmit={async (ev) => {
             ev.preventDefault();
             setSalvando(true);

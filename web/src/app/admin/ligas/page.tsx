@@ -40,7 +40,7 @@ export default function LigasPage() {
       <PageHeader
         eyebrow="Play na Quadra"
         title="Ligas"
-        description="Circuitos com temporadas e etapas. Cada etapa é um torneio; os pontos vão para o ranking da liga."
+        description="Circuitos com temporadas e etapas. Cada etapa reúne um torneio por categoria; os pontos vão para o ranking da liga."
         actions={
           !criando && (
             <Button variant="primary" icon={<Plus />} onClick={() => setCriando(true)}>
@@ -74,7 +74,7 @@ export default function LigasPage() {
       )}
 
       {ligas && ligas.length === 0 && !criando && (
-        <EmptyState icon={<Flag />} title="Nenhuma liga ainda" description="Crie a liga, as temporadas e vincule os torneios que são etapas." />
+        <EmptyState icon={<Flag />} title="Nenhuma liga ainda" description="Crie a liga, as temporadas e vincule os torneios das etapas." />
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
