@@ -47,7 +47,7 @@ export async function POST(
 
   const partida = partidaRows[0];
   if (!partida) return NextResponse.json({ error: "Partida não encontrada" }, { status: 404 });
-  const bloqueio = await bloqueioRecursoCapitaes(partidaId);
+  const bloqueio = await bloqueioRecursoCapitaes(partidaId, "PLACAR");
   if (bloqueio) return bloqueio;
 
   const membro = await db

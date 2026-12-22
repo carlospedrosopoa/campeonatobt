@@ -172,8 +172,8 @@ export async function GET(request: NextRequest) {
       // qualquer atleta do jogo informa (ou edita o que a propria dupla informou); a outra dupla confirma ou recusa
       podeInformarPlacar:
         recursoLigado && !encerrada && Boolean(meuLado) && (!PLACAR_EXIGE_CONFIRMACAO || !pendente || informadoPeloLado === meuLado),
-      // qualquer atleta do jogo agenda, troca ou cancela o agendamento (como o placar), enquanto o jogo nao tem placar
-      podeAgendarJogo: recursoLigado && !encerrada && Boolean(meuLado) && !temPlacar,
+      // so no super campeonato: qualquer atleta do jogo agenda, troca ou cancela o agendamento, enquanto o jogo nao tem placar
+      podeAgendarJogo: recursoLigado && r.superCampeonato && !encerrada && Boolean(meuLado) && !temPlacar,
       podeConfirmarPlacar: recursoLigado && !encerrada && Boolean(pendente) && Boolean(meuLado) && Boolean(informadoPeloLado) && informadoPeloLado !== meuLado,
       regrasPartida: obterRegrasPartidaEfetivas({
         regrasBase: config?.regrasPartida,

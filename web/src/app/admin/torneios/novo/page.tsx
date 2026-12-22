@@ -524,16 +524,18 @@ export default function AdminNovoTorneioPage() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700">Jogos pelos capitães</label>
+            <label className="text-sm font-medium text-slate-700">Jogos pelo app</label>
             <label className="inline-flex items-center gap-2 text-sm text-slate-700">
               <input
                 type="checkbox"
                 checked={Boolean(form.capitaesGerenciamJogos)}
                 onChange={(e) => setForm((prev) => ({ ...prev, capitaesGerenciamJogos: e.target.checked }))}
               />
-              Capitães agendam o jogo e informam o placar pelo app
+              {form.modeloTorneio === "SUPERCAMPEONATO" ? "Atletas agendam o jogo e informam o placar pelo app" : "Atletas informam o placar pelo app"}
             </label>
-            <div className="text-xs text-slate-500">O capitão da dupla define data, hora e arena; o vencedor informa o placar e o adversário confirma.</div>
+            <div className="text-xs text-slate-500">{form.modeloTorneio === "SUPERCAMPEONATO"
+                ? "Qualquer atleta do jogo define data, hora e arena e informa o placar, que já vale como oficial."
+                : "Qualquer atleta do jogo informa o placar, que já vale como oficial. Data e horário só a organização altera."}</div>
           </div>
 
           <div className="space-y-2">

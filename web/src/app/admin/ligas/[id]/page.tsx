@@ -3,8 +3,9 @@
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { CalendarDays, ExternalLink, Flag, MapPin, Medal, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, Copy, ExternalLink, Flag, MapPin, Medal, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, LinkButton, PageHeader, TorneioStatusBadge } from "@/components/admin/ui";
+import { GerarEtapa, modelosDaProximaEtapa } from "@/components/admin/ligas/gerar-etapa";
 import { LigaForm, repasseParaForm, type OpcaoRanking } from "@/components/admin/ligas/liga-form";
 import { RepasseLiga, type FinanceiroEtapa, type Repasse } from "@/components/admin/ligas/repasse";
 import { agruparEtapas, contarEtapas, textoEtapas } from "@/lib/etapas-liga";
@@ -262,6 +263,8 @@ function TemporadaCard({
   acaoComAviso: (body: Record<string, unknown>) => Promise<void>;
 }) {
   const [adicionando, setAdicionando] = useState(false);
+  const [gerando, setGerando] = useState(false);
+  const modelos = modelosDaProximaEtapa(temporada, temporadas);
   const [renomeando, setRenomeando] = useState(false);
   const total = temporada.etapas.length;
 
@@ -272,10 +275,17 @@ function TemporadaCard({
         description={`${textoEtapas(contarEtapas(temporada.etapas))} · ${total} ${total === 1 ? "torneio" : "torneios"}`}
         actions={
           <>
-            {!adicionando && (
-              <Button variant="primary" icon={<Plus />} onClick={() => setAdicionando(true)}>
-                Adicionar torneio
-              </Button>
+            {!adicionando && !gerando && (
+              <>
+                {modelos.length > 0 && (
+                  <Button variant="primary" icon={<Copy />} onClick={() => setGerando(true)}>
+                    Gerar {Math.min(...modelos.map((m) => m.numero))}ª Etapa
+                  </Button>
+                )}
+                <Button variant={modelos.length > 0 ? undefined : "primary"} icon={<Plus />} onClick={() => setAdicionando(true)}>
+                  Adicionar torneio
+                </Button>
+              </>
             )}
             <Button size="sm" variant="ghost" aria-label="Renomear temporada" icon={<Pencil />} onClick={() => setRenomeando(true)} />
             <Button
@@ -304,6 +314,16 @@ function TemporadaCard({
             }}
           />
         </div>
+      )}
+      {gerando && (
+        <GerarEtapa
+          modelos={modelos}
+          onCancelar={() => setGerando(false)}
+          onGerar={async (itens) => {
+            await acao({ acao: "gerarEtapa", temporadaId: temporada.id, itens });
+            setGerando(false);
+          }}
+        />
       )}
       {adicionando && (
         <AdicionarEtapa
