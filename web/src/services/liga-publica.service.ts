@@ -4,6 +4,7 @@ import { arenas, categorias, ligaEtapas, ligaTemporadas, ligas, torneios, type F
 import { FAIXA_LABEL } from "@/lib/faixas-colocacao";
 import { numerarEtapas } from "@/lib/etapas-liga";
 import { classificar, contaNo, type Criterio } from "@/lib/ranking-classificacao";
+import { arenasDoPlay } from "@/services/arenas-play.service";
 import { detalharRanking } from "@/services/rankings.service";
 import { torneioResultadosService } from "@/services/torneio-resultados.service";
 
@@ -124,7 +125,7 @@ export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
   const ids = linhas.map((l) => l.torneioId);
   const sedes = [...new Set(linhas.flatMap((l) => (l.sede ? [l.sede] : [])))];
   const encerrados = linhas.filter((l) => situacaoEtapa(l.status, l.oculto) === "ENCERRADA").map((l) => l.torneioId);
-  const [cats, sedesArena, podios, ranking] = await Promise.all([
+  const [cats, sedesArena, sedesPlay, podios, ranking] = await Promise.all([
     db
       .select({ torneioId: categorias.torneioId, genero: categorias.genero, vagas: categorias.vagasMaximas })
       .from(categorias)
@@ -136,6 +137,7 @@ export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
           .where(and(inArray(arenas.pointId, sedes), isNotNull(arenas.logoUrl)))
           .orderBy(desc(arenas.criadoEm))
       : [],
+    sedes.length ? arenasDoPlay() : [],
     torneioResultadosService.listarPodiosPorTorneioIds(encerrados),
     liga.rankingId ? detalharRanking(liga.rankingId) : null,
   ]);
@@ -145,7 +147,8 @@ export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
     let t = temporadas.find((x) => x.id === l.temporadaId);
     if (!t) temporadas.push((t = { id: l.temporadaId, nome: l.temporada, torneioIds: [], etapas: [] }));
     const situacao = situacaoEtapa(l.status, l.oculto);
-    const sede = l.sede ? sedesArena.find((a) => a.pointId === l.sede) : undefined;
+    // cadastro atual no Play; se ele nao responder, a copia guardada nos torneios
+    const sede = l.sede ? (sedesPlay.find((a) => a.id === l.sede) ?? sedesArena.find((a) => a.pointId === l.sede)) : undefined;
     t.torneioIds.push(l.torneioId);
     t.etapas.push({
       id: l.id,
