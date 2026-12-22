@@ -8,7 +8,7 @@ import { Alert, Badge, Button, buttonClass, Card, CardHeader, EmptyState, LinkBu
 import { GerarEtapa, modelosDaProximaEtapa } from "@/components/admin/ligas/gerar-etapa";
 import { LigaForm, repasseParaForm, type OpcaoRanking } from "@/components/admin/ligas/liga-form";
 import { RepasseLiga, type FinanceiroEtapa, type Repasse } from "@/components/admin/ligas/repasse";
-import { agruparEtapas, contarEtapas, textoEtapas } from "@/lib/etapas-liga";
+import { agruparEtapas, contarEtapas, textoDias, textoEtapas } from "@/lib/etapas-liga";
 import { cn } from "@/lib/utils";
 import { campo, formatarData } from "@/components/admin/rankings/ranking-form";
 
@@ -22,6 +22,7 @@ type Etapa = {
   torneio: string;
   slug: string;
   dataInicio: string;
+  dias: string[];
   local: string;
   status: string;
   oculto: boolean;
@@ -390,7 +391,7 @@ function EtapaLinha({
           <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
             <span className="inline-flex items-center gap-1">
               <CalendarDays className="h-3.5 w-3.5" />
-              {formatarData(etapa.dataInicio)}
+              {textoDias(etapa.dias)}
             </span>
             <span className="inline-flex items-center gap-1">
               <MapPin className="h-3.5 w-3.5" />

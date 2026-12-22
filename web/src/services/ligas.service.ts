@@ -14,7 +14,7 @@ import {
   torneios,
   type RepasseLiga,
 } from "@/db/schema";
-import { contarEtapas, numerarEtapas, textoDaNovaEtapa } from "@/lib/etapas-liga";
+import { contarEtapas, diasDaEtapa, numerarEtapas, textoDaNovaEtapa } from "@/lib/etapas-liga";
 import { slugify } from "@/lib/utils";
 import { arenasDoPlay } from "@/services/arenas-play.service";
 import { torneiosService } from "@/services/torneios.service";
@@ -223,7 +223,7 @@ export async function detalharLiga(id: string) {
   const torneioIds = etapas.map((e) => e.torneioId);
   const cats = torneioIds.length
     ? await db
-        .select({ id: categorias.id, torneioId: categorias.torneioId, nome: categorias.nome, genero: categorias.genero })
+        .select({ id: categorias.id, torneioId: categorias.torneioId, nome: categorias.nome, genero: categorias.genero, dataHorario: categorias.dataHorario })
         .from(categorias)
         .where(inArray(categorias.torneioId, torneioIds))
         .orderBy(asc(categorias.nome))
@@ -256,6 +256,10 @@ export async function detalharLiga(id: string) {
       etapas: numerarEtapas(etapas.filter((e) => e.temporadaId === t.id))
         .map((e) => ({
           ...e,
+          dias: diasDaEtapa(
+            cats.filter((c) => c.torneioId === e.torneioId).map((c) => c.dataHorario),
+            e.dataInicio
+          ),
           repasseValor: Number(e.repasseValor ?? 0),
           financeiro: financeiro.get(e.torneioId) ?? { inscricoes: 0, pagas: 0, recebido: 0, aReceber: 0 },
           categorias: cats
