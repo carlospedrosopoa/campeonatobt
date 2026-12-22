@@ -5,7 +5,9 @@ import {
   CARD_H,
   MARGEM_BASE,
   MARGEM_TOPO,
-  COR_DESTAQUE,
+  corDestaque,
+  definirDestaque,
+  ehFundoLiga,
   ROTULO_FASE,
   caminhoArredondado,
   carregarFotosAtletas as carregarFotosAtletasCom,
@@ -188,6 +190,7 @@ async function gerarCardPartidaClassico(params: GerarCardParams) {
 }
 
 export async function gerarCardProgramacaoAdmin(params: GerarCardProgramacaoParams) {
+  if (ehFundoLiga(params.templateUrl)) return gerarCardPartidaNovo(params);
   const width = 1080;
   const height = 1920;
   const canvas = document.createElement("canvas");
@@ -588,6 +591,14 @@ async function gerarCardInscricaoClassico(params: GerarCardInscricaoParams) {
 }
 
 export async function gerarCardProgramacaoTorneioAdmin(params: GerarCardProgramacaoTorneioParams) {
+  // na Liga, a divulgacao da etapa ja traz a data e o horario de cada categoria
+  if (ehFundoLiga(params.templateUrl)) {
+    const { canvas, ctx } = await prepararCanvasCard();
+    const card = await carregarImagem(`${params.templateUrl}?tipo=divulgacao`);
+    if (!card) throw new Error("Não foi possível carregar a divulgação da etapa");
+    ctx.drawImage(card, 0, 0, CARD_W, CARD_H);
+    return finalizarCard(canvas, `programacao-${slugify(params.torneioNome)}.png`, { ...params, pastaPadrao: "cards/programacao-torneio" });
+  }
   const width = 1080;
   const height = 1920;
   const canvas = document.createElement("canvas");
@@ -728,7 +739,8 @@ export async function gerarCardDuplasInscritasAdmin(params: GerarCardDuplasInscr
   }
 
   const rowsPerColumn = 12;
-  const totalColumns = 2;
+  // etapa da Liga tem ate 12 duplas: uma coluna so, na largura toda
+  const totalColumns = ehFundoLiga(params.templateUrl) && duplasOrdenadas.length <= rowsPerColumn ? 1 : 2;
   const rowsPerPage = rowsPerColumn * totalColumns;
   const totalPages = Math.max(1, Math.ceil(duplasOrdenadas.length / rowsPerPage));
   const uploadedUrls: string[] = [];
@@ -755,8 +767,11 @@ export async function gerarCardDuplasInscritasAdmin(params: GerarCardDuplasInscr
     overlay.addColorStop(0, "rgba(2,6,23,0.28)");
     overlay.addColorStop(0.45, "rgba(2,6,23,0.18)");
     overlay.addColorStop(1, "rgba(2,6,23,0.34)");
-    ctx.fillStyle = overlay;
-    ctx.fillRect(0, 0, width, height);
+    // escureceria a parte clara do fundo da Liga
+    if (!ehFundoLiga(params.templateUrl)) {
+      ctx.fillStyle = overlay;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
@@ -783,7 +798,7 @@ export async function gerarCardDuplasInscritasAdmin(params: GerarCardDuplasInscr
     const boxPaddingTop = 28;
     const columnGap = 22;
     const rowHeight = 62;
-    const colW = (boxW - boxPaddingX * 2 - columnGap) / 2;
+    const colW = (boxW - boxPaddingX * 2 - columnGap * (totalColumns - 1)) / totalColumns;
 
     ctx.fillStyle = "rgba(15,23,42,0.68)";
     ctx.fillRect(boxX, boxY, boxW, boxH);
@@ -791,12 +806,14 @@ export async function gerarCardDuplasInscritasAdmin(params: GerarCardDuplasInscr
     ctx.lineWidth = 2;
     ctx.strokeRect(boxX, boxY, boxW, boxH);
 
-    ctx.strokeStyle = "rgba(255,255,255,0.08)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(boxX + boxW / 2, boxY + 20);
-    ctx.lineTo(boxX + boxW / 2, boxY + boxH - 20);
-    ctx.stroke();
+    if (totalColumns > 1) {
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(boxX + boxW / 2, boxY + 20);
+      ctx.lineTo(boxX + boxW / 2, boxY + boxH - 20);
+      ctx.stroke();
+    }
 
     const pageItems = duplasOrdenadas.slice(pageIndex * rowsPerPage, (pageIndex + 1) * rowsPerPage);
     pageItems.forEach((dupla, index) => {
@@ -873,7 +890,8 @@ export async function gerarCardDuplasInscritasAdmin(params: GerarCardDuplasInscr
 // abaixo os patrocinadores (que tambem vem no template).
 // ---------------------------------------------------------------------------
 
-function usarLayoutClassico(layoutTorneio?: string | null) {
+function usarLayoutClassico(layoutTorneio?: string | null, templateUrl?: string | null) {
+  if (ehFundoLiga(templateUrl)) return false;
   try {
     const local = window.localStorage.getItem("cardLayout");
     if (local) return local.toLowerCase() === "classico";
@@ -884,11 +902,11 @@ function usarLayoutClassico(layoutTorneio?: string | null) {
 }
 
 export async function gerarCardPartidaAdmin(params: GerarCardParams) {
-  return usarLayoutClassico(params.layout) ? gerarCardPartidaClassico(params) : gerarCardPartidaNovo(params);
+  return usarLayoutClassico(params.layout, params.templateUrl) ? gerarCardPartidaClassico(params) : gerarCardPartidaNovo(params);
 }
 
 export async function gerarCardInscricaoAdmin(params: GerarCardInscricaoParams) {
-  return usarLayoutClassico(params.layout) ? gerarCardInscricaoClassico(params) : gerarCardInscricaoNovo(params);
+  return usarLayoutClassico(params.layout, params.templateUrl) ? gerarCardInscricaoClassico(params) : gerarCardInscricaoNovo(params);
 }
 
 /** Usa as fontes do admin (Barlow Semi Condensed / Manrope) quando carregadas na pagina. */
@@ -916,6 +934,7 @@ async function prepararCanvasCard(templateUrl?: string | null) {
   canvas.height = CARD_H;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Não foi possível inicializar o canvas");
+  definirDestaque(ctx, templateUrl);
   const template = templateUrl ? await carregarImagem(templateUrl) : null;
   if (template) {
     ctx.drawImage(template, 0, 0, CARD_W, CARD_H);
@@ -1017,7 +1036,7 @@ async function gerarCardInscricaoNovo(params: GerarCardInscricaoParams) {
   const seloH = 72;
   const seloY = MARGEM_TOPO + 20;
   caminhoArredondado(ctx, (CARD_W - seloW) / 2, seloY, seloW, seloH, seloH / 2);
-  ctx.fillStyle = COR_DESTAQUE;
+  ctx.fillStyle = corDestaque(ctx);
   ctx.fill();
   ctx.fillStyle = "#06121c";
   ctx.textAlign = "center";
@@ -1115,7 +1134,7 @@ async function gerarCardInscricaoNovo(params: GerarCardInscricaoParams) {
         cy0 + linhaH / 2,
       );
       ctx.textAlign = "right";
-      ctx.fillStyle = atual ? COR_DESTAQUE : "rgba(255,255,255,0.65)";
+      ctx.fillStyle = atual ? corDestaque(ctx) : "rgba(255,255,255,0.65)";
       ctx.font = `700 20px ${fontes.texto}`;
       ctx.fillText(`${quando.data} ${quando.hora}`, cx0 + colunaW - 14, cy0 + linhaH / 2);
     });

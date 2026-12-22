@@ -205,7 +205,7 @@ export default function AdminLancarPlacarMobilePage() {
         setTorneioNome(t?.nome || "");
         setTorneioCardApenasComFotos(Boolean(t?.cardApenasComFotos));
         setTorneioLayoutCards((t?.layoutCards as string | null | undefined) ?? null);
-        setTorneioTemplateUrl(t?.templateUrl || null);
+        setTorneioTemplateUrl(t?.templateUrl || t?.fundoLigaUrl || null);
       }
 
       if (resConfig.ok) {

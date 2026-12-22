@@ -1,4 +1,5 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
+import { fundoLigaUrl } from "@/services/card-liga.service";
 import { requireTournamentAdminBySlug } from "@/lib/torneio-admin-auth";
 import { torneiosService } from "@/services/torneios.service";
 import { dashboardAdminService } from "@/services/dashboard-admin.service";
@@ -34,7 +35,7 @@ export async function GET(
       }
     );
 
-    return NextResponse.json({ torneio, stats, categorias });
+    return NextResponse.json({ torneio: { ...torneio, fundoLigaUrl: await fundoLigaUrl(torneio) }, stats, categorias });
   } catch (error) {
     console.error("Erro ao carregar dashboard do torneio:", error);
     return NextResponse.json({ error: "Erro interno do servidor" }, { status: 500 });

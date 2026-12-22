@@ -301,7 +301,7 @@ export default function AdminCategoriaJogosArbitroPage() {
         });
         setTorneioCardApenasComFotos(Boolean(data?.cardApenasComFotos));
         setTorneioLayoutCards((data?.layoutCards as string | null | undefined) ?? null);
-        setTorneioTemplateUrl(data?.templateUrl || null);
+        setTorneioTemplateUrl(data?.templateUrl || data?.fundoLigaUrl || null);
       }
 
       if (resConfig.ok) setConfig((await resConfig.json()) as CategoriaConfig);

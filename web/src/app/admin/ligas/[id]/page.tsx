@@ -3,8 +3,8 @@
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { CalendarDays, Copy, ExternalLink, Flag, MapPin, Medal, Pencil, Plus, Trash2, X } from "lucide-react";
-import { Alert, Badge, Button, Card, CardHeader, EmptyState, LinkButton, PageHeader, TorneioStatusBadge } from "@/components/admin/ui";
+import { CalendarDays, Copy, Download, ExternalLink, Flag, MapPin, Medal, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Alert, Badge, Button, buttonClass, Card, CardHeader, EmptyState, LinkButton, PageHeader, TorneioStatusBadge } from "@/components/admin/ui";
 import { GerarEtapa, modelosDaProximaEtapa } from "@/components/admin/ligas/gerar-etapa";
 import { LigaForm, repasseParaForm, type OpcaoRanking } from "@/components/admin/ligas/liga-form";
 import { RepasseLiga, type FinanceiroEtapa, type Repasse } from "@/components/admin/ligas/repasse";
@@ -409,6 +409,15 @@ function EtapaLinha({
           )}
         </div>
         <span className="flex shrink-0 items-center gap-1">
+          <a
+            href={`/api/v1/torneios/${etapa.slug}/card-liga?tipo=divulgacao`}
+            download={`divulgacao-${etapa.slug}.png`}
+            className={buttonClass("secondary", "sm")}
+            title="Baixar o card de divulgação da etapa"
+          >
+            <Download />
+            <span className="hidden sm:inline">Divulgação</span>
+          </a>
           {rankingId && etapa.categorias.length > 0 && lancadas < etapa.categorias.length && etapa.status !== "RASCUNHO" && (
             <LinkButton size="sm" href={`/admin/rankings/${rankingId}`} icon={<Medal />} title="Lançar os pontos no ranking">
               <span className="hidden sm:inline">Lançar</span>

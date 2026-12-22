@@ -5,6 +5,7 @@ import { arenas, partidas, rodadas } from "@/db/schema";
 import { torneiosService } from "@/services/torneios.service";
 import { categoriasService } from "@/services/categorias.service";
 import { equipesDisplayService } from "@/services/equipes-display.service";
+import { cardLigaDoTorneio, urlFundoLiga } from "@/services/card-liga.service";
 import { gerarCardPartidaPng } from "@/lib/card-servidor";
 
 export const runtime = "nodejs";
@@ -65,11 +66,13 @@ export async function GET(
     if (!atletasA.length || !atletasB.length) return erro("As duas duplas do jogo ainda não estão definidas", 400);
 
     // por enquanto o card do app nao mostra placar: sempre sai o card de programacao
+    const liga = torneio.templateUrl ? null : await cardLigaDoTorneio(torneio.id);
     const png = await gerarCardPartidaPng({
       categoriaNome: categoria.nome,
       cardApenasComFotos: torneio.cardApenasComFotos,
       superCampeonato: Boolean(torneio.superCampeonato),
-      templateUrl: torneio.templateUrl ?? null,
+      templateUrl: torneio.templateUrl ?? (liga ? urlFundoLiga(torneio.slug) : null),
+      liga,
       layout: torneio.layoutCards ?? null,
       partida: {
         id: p.id,

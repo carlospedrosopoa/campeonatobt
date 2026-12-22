@@ -1,5 +1,6 @@
 ﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import { NextRequest, NextResponse } from "next/server";
 import { requireTournamentAdminBySlug } from "@/lib/torneio-admin-auth";
+import { fundoLigaUrl } from "@/services/card-liga.service";
 import { torneiosService } from "@/services/torneios.service";
 import { obterRegrasPartidaEfetivas } from "@/lib/regras-partida";
 import { db } from "@/db";
@@ -521,9 +522,10 @@ export async function GET(
       )
       .orderBy(asc(partidas.dataHorario));
 
+    const torneioComFundo = { ...torneio, fundoLigaUrl: await fundoLigaUrl(torneio) };
     if (rows.length === 0) {
       return NextResponse.json({ 
-        torneio,
+        torneio: torneioComFundo,
         partidas: [] 
       });
     }
@@ -576,7 +578,7 @@ export async function GET(
     });
 
     return NextResponse.json({
-      torneio,
+      torneio: torneioComFundo,
       partidas: partidasResult
     });
   } catch (error) {

@@ -1,19 +1,14 @@
-// Fundo e cards da Liga: marca da Liga + arena sede. Sem depender do navegador, como match-card-desenho.ts.
-import {
-  CARD_H,
-  CARD_W,
-  MARGEM_TOPO,
-  caminhoArredondado,
-  desenharBloco,
-  textoCabendo,
-  type FontesCard,
-  type ImagemCard,
-} from "@/lib/match-card-desenho";
+// Fundo e divulgacao das etapas da Liga: topo claro (cor de papel do logo) e corpo azul, com a marca da Liga e da
+// arena sede. Sem depender do navegador, como match-card-desenho.ts.
+import { CARD_H, CARD_W, LARANJA_LIGA, caminhoArredondado, textoCabendo, type FontesCard, type ImagemCard } from "@/lib/match-card-desenho";
 
-export const LARANJA_LIGA = "#f27a1e";
+const PAPEL = "#f5f2ea";
+const AZUL = "#122b40";
+const X = 90;
+const W = CARD_W - X * 2;
 
 export type DadosFundoLiga = {
-  /** escudo da liga para fundo escuro */
+  /** escudo da liga (fundo claro) */
   logoLiga: ImagemCard | null;
   logoArena: ImagemCard | null;
   arena: string;
@@ -27,55 +22,60 @@ export type DadosFundoLiga = {
 export type DadosDivulgacao = {
   categorias: { nome: string; dataHorario: string | null }[];
   valor: number | null;
+  /** ex.: d.detalheValor */
+  detalheValor: string;
   vagas: number | null;
   linkInscricao: string;
 };
 
-const dataBR = (d: string) => d.split("-").reverse().join("/");
+/** Fundo 1080x1920; os outros cards escrevem entre MARGEM_TOPO e MARGEM_BASE. */
+export function desenharFundoLiga(ctx: CanvasRenderingContext2D, d: DadosFundoLiga, fontes: FontesCard) {
+  ctx.fillStyle = PAPEL;
+  ctx.fillRect(0, 0, CARD_W, CARD_H);
 
-/** Tela de alambrado do logo, bem clara, no fundo inteiro. */
-function desenharTela(ctx: CanvasRenderingContext2D) {
-  const p = 120;
-  const h = 138;
-  ctx.save();
-  ctx.strokeStyle = "rgba(255,255,255,0.045)";
-  ctx.fillStyle = "rgba(255,255,255,0.045)";
-  ctx.lineWidth = 9;
-  const n = Math.ceil(CARD_H / h) + 1;
-  for (let x = -p * n; x <= CARD_W + p * n; x += p) {
+  // corpo azul com corte inclinado e faixa laranja na borda
+  const corpo = (dy: number, cor: string) => {
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x + p * n, h * n);
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x - p * n, h * n);
+    ctx.moveTo(0, 588 + dy);
+    ctx.lineTo(CARD_W, 500 + dy);
+    ctx.lineTo(CARD_W, 1640 - dy);
+    ctx.lineTo(0, 1728 - dy);
+    ctx.closePath();
+    ctx.fillStyle = cor;
+    ctx.fill();
+  };
+  corpo(-22, LARANJA_LIGA);
+  corpo(0, AZUL);
+  // tela do logo so no canto direito do corpo, sumindo para a esquerda
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, 588);
+  ctx.lineTo(CARD_W, 500);
+  ctx.lineTo(CARD_W, 1640);
+  ctx.lineTo(0, 1728);
+  ctx.closePath();
+  ctx.clip();
+  const g = ctx.createLinearGradient(380, 0, CARD_W, 0);
+  g.addColorStop(0, "rgba(255,255,255,0)");
+  g.addColorStop(1, "rgba(255,255,255,0.13)");
+  ctx.strokeStyle = g;
+  ctx.lineWidth = 8;
+  for (let x = -1800; x < CARD_W + 1800; x += 104) {
+    ctx.beginPath();
+    ctx.moveTo(x, 480);
+    ctx.lineTo(x + 1100, 480 + 1265);
+    ctx.moveTo(x, 480);
+    ctx.lineTo(x - 1100, 480 + 1265);
     ctx.stroke();
   }
   ctx.restore();
-}
 
-/** Fundo 1080x1920; os outros cards escrevem entre MARGEM_TOPO e MARGEM_BASE. */
-export function desenharFundoLiga(ctx: CanvasRenderingContext2D, d: DadosFundoLiga, fontes: FontesCard) {
-  const grad = ctx.createLinearGradient(0, 0, 0, CARD_H);
-  grad.addColorStop(0, "#143a5e");
-  grad.addColorStop(0.45, "#0c2340");
-  grad.addColorStop(1, "#071627");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, CARD_W, CARD_H);
-  desenharTela(ctx);
-  // haste laranja do P
-  ctx.fillStyle = LARANJA_LIGA;
-  ctx.fillRect(0, 0, 26, CARD_H);
-
-  // escudo e arena lado a lado, com o mesmo peso
-  const topo = 84;
-  const alt = 330;
-  const centro = CARD_W / 2 + 13;
-  if (d.logoLiga) ctx.drawImage(d.logoLiga, centro - 40 - alt, topo, alt, alt);
+  // escudo a esquerda, etapa no meio, arena a direita
+  if (d.logoLiga) ctx.drawImage(d.logoLiga, X - 42, 84, 350, 350);
   const lado = 270;
-  const ax = centro + 60;
-  const ay = topo + (alt - lado) / 2;
+  const ax = CARD_W - X - lado;
   ctx.save();
-  caminhoArredondado(ctx, ax, ay, lado, lado, 36);
+  caminhoArredondado(ctx, ax, 118, lado, lado, 40);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
   ctx.clip();
@@ -83,85 +83,100 @@ export function desenharFundoLiga(ctx: CanvasRenderingContext2D, d: DadosFundoLi
     const e = Math.max(lado / d.logoArena.width, lado / d.logoArena.height);
     const w = d.logoArena.width * e;
     const h = d.logoArena.height * e;
-    ctx.drawImage(d.logoArena, ax + (lado - w) / 2, ay + (lado - h) / 2, w, h);
+    ctx.drawImage(d.logoArena, ax + (lado - w) / 2, 118 + (lado - h) / 2, w, h);
   } else {
-    ctx.fillStyle = "#0c2340";
+    ctx.fillStyle = AZUL;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(textoCabendo(ctx, d.arena, (px) => `700 ${px}px ${fontes.titulo}`, 44, 24, lado - 30), ax + lado / 2, ay + lado / 2);
+    ctx.fillText(textoCabendo(ctx, d.arena, (px) => `700 ${px}px ${fontes.titulo}`, 44, 24, lado - 30), ax + lado / 2, 118 + lado / 2);
   }
   ctx.restore();
-  caminhoArredondado(ctx, ax, ay, lado, lado, 36);
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = "#ffffff";
+  caminhoArredondado(ctx, ax, 118, lado, lado, 40);
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = AZUL;
   ctx.stroke();
 
+  const meio = (X + 266 + ax) / 2;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#ffffff";
-  const linha = [`${d.etapa}ª ETAPA`, d.nivel && `CATEGORIA ${d.nivel}`].filter(Boolean).join("  ·  ");
-  ctx.fillText(textoCabendo(ctx, linha, (px) => `700 ${px}px ${fontes.titulo}`, 82, 48, CARD_W - 180), centro, 510);
-
-  // rodape
   ctx.fillStyle = LARANJA_LIGA;
-  ctx.fillRect(centro - 60, 1700, 120, 8);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillText(textoCabendo(ctx, d.arena, (px) => `700 ${px}px ${fontes.titulo}`, 58, 34, CARD_W - 180), centro, 1762);
-  ctx.fillStyle = "rgba(255,255,255,0.8)";
-  ctx.fillText(textoCabendo(ctx, `${dataBR(d.data)}  ·  ${d.site}`, (px) => `800 ${px}px ${fontes.texto}`, 32, 22, CARD_W - 180), centro, 1826);
+  ctx.font = `700 150px ${fontes.titulo}`;
+  ctx.fillText(`${d.etapa}ª`, meio, 176);
+  ctx.fillStyle = AZUL;
+  ctx.font = `700 72px ${fontes.titulo}`;
+  ctx.fillText("ETAPA", meio, 278);
+  if (d.nivel) {
+    caminhoArredondado(ctx, meio - 122, 336, 244, 66, 14);
+    ctx.fillStyle = AZUL;
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(textoCabendo(ctx, `CATEGORIA ${d.nivel}`, (px) => `700 ${px}px ${fontes.titulo}`, 44, 26, 220), meio, 371);
+  }
+
+  // rodape claro
+  ctx.textAlign = "left";
+  ctx.fillStyle = AZUL;
+  ctx.fillText(textoCabendo(ctx, d.arena, (px) => `700 ${px}px ${fontes.titulo}`, 58, 34, 560), X, 1800);
+  ctx.font = `800 28px ${fontes.texto}`;
+  ctx.fillStyle = "rgba(18,43,64,0.7)";
+  ctx.fillText(d.site, X, 1852);
+  ctx.textAlign = "right";
+  ctx.fillStyle = AZUL;
+  ctx.font = `700 58px ${fontes.titulo}`;
+  ctx.fillText(d.data.split("-").reverse().join("/"), CARD_W - X, 1800);
 }
 
-/** Chamada da etapa: data, categorias com horario, valor e onde se inscrever. */
 export function desenharDivulgacaoEtapa(ctx: CanvasRenderingContext2D, fundo: DadosFundoLiga, d: DadosDivulgacao, fontes: FontesCard) {
   desenharFundoLiga(ctx, fundo, fontes);
-  const centro = CARD_W / 2 + 13;
   const [ano, mes, dia] = fundo.data.split("-").map(Number);
   const dt = new Date(Date.UTC(ano, mes - 1, dia));
   const semana = dt.toLocaleDateString("pt-BR", { weekday: "long", timeZone: "UTC" }).toUpperCase();
   const mesNome = dt.toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" }).toUpperCase();
 
-  let y = MARGEM_TOPO + 20;
-  ctx.textAlign = "center";
+  // data: numero grande com mes e dia da semana ao lado
+  ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = LARANJA_LIGA;
-  ctx.font = `700 50px ${fontes.titulo}`;
-  ctx.fillText(semana, centro, y + 25);
   ctx.fillStyle = "#ffffff";
-  ctx.fillText(textoCabendo(ctx, `${dia} DE ${mesNome}`, (px) => `700 ${px}px ${fontes.titulo}`, 150, 90, CARD_W - 180), centro, y + 125);
-  y += 230;
+  ctx.font = `700 330px ${fontes.titulo}`;
+  const num = String(dia).padStart(2, "0");
+  ctx.fillText(num, X - 8, 806);
+  const lx = X + ctx.measureText(num).width + 34;
+  ctx.fillText(textoCabendo(ctx, mesNome, (px) => `700 ${px}px ${fontes.titulo}`, 128, 64, CARD_W - X - lx), lx, 764);
+  ctx.fillStyle = LARANJA_LIGA;
+  ctx.fillText(textoCabendo(ctx, semana, (px) => `700 ${px}px ${fontes.titulo}`, 66, 40, CARD_W - X - lx), lx, 864);
 
-  const x = 103;
-  const w = CARD_W - 180;
-  const alt = 118;
+  let y = 990;
+  const alt = 104;
   for (const c of d.categorias.slice(0, 4)) {
-    desenharBloco(ctx, x, y, w, alt);
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    ctx.fillRect(X, y, W, 3);
     const hora = c.dataHorario
-      ? new Date(c.dataHorario).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })
+      ? new Date(c.dataHorario).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).replace(":", "h")
       : "";
-    ctx.textAlign = "right";
     ctx.fillStyle = LARANJA_LIGA;
-    ctx.font = `700 64px ${fontes.titulo}`;
-    ctx.fillText(hora, x + w - 40, y + alt / 2 + 3);
-    ctx.textAlign = "left";
+    ctx.font = `700 66px ${fontes.titulo}`;
+    ctx.fillText(hora, X, y + alt / 2 + 4);
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(textoCabendo(ctx, c.nome, (px) => `700 ${px}px ${fontes.titulo}`, 64, 36, w - 290), x + 40, y + alt / 2 + 3);
-    y += alt + 20;
+    ctx.fillText(textoCabendo(ctx, c.nome, (px) => `700 ${px}px ${fontes.titulo}`, 66, 36, W - 230), X + 230, y + alt / 2 + 4);
+    y += alt;
   }
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  ctx.fillRect(X, y, W, 3);
 
-  y += 24;
-  ctx.textAlign = "center";
+  // valor e inscricao lado a lado
+  y += 44;
   if (d.valor) {
     ctx.fillStyle = "#ffffff";
-    ctx.font = `700 92px ${fontes.titulo}`;
-    ctx.fillText(d.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: d.valor % 1 ? 2 : 0 }), centro, y + 46);
-    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.font = `700 120px ${fontes.titulo}`;
+    const v = d.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: d.valor % 1 ? 2 : 0 });
+    ctx.fillText(v, X, y + 58);
+    const tx = X + ctx.measureText(v).width + 34;
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
     ctx.font = `800 34px ${fontes.texto}`;
-    ctx.fillText(["por atleta, em cada modalidade", d.vagas && `até ${d.vagas} duplas`].filter(Boolean).join("  ·  "), centro, y + 122);
-    y += 172;
+    ctx.fillText("por atleta, em cada modalidade", tx, y + 34);
+    if (d.vagas) ctx.fillText(`até ${d.vagas} duplas`, tx, y + 82);
   }
-  caminhoArredondado(ctx, x, y, w, 108, 54);
-  ctx.fillStyle = "#c2410c";
-  ctx.fill();
-  ctx.fillStyle = "#ffffff";
-  ctx.fillText(textoCabendo(ctx, `Inscreva-se: ${d.linkInscricao}`, (px) => `700 ${px}px ${fontes.titulo}`, 48, 30, w - 80), centro, y + 57);
+  y += 156;
+  ctx.fillStyle = LARANJA_LIGA;
+  ctx.fillText(textoCabendo(ctx, `Inscreva-se: ${d.linkInscricao}`, (px) => `700 ${px}px ${fontes.titulo}`, 58, 34, W), X, y + 20);
 }

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { fundoLigaUrl } from "@/services/card-liga.service";
 import { torneiosService } from "@/services/torneios.service";
 import { categoriasService } from "@/services/categorias.service";
 import { ChevronLeft } from "lucide-react";
@@ -65,7 +66,7 @@ export default async function CategoriaDetalhesPage({ params }: PageProps) {
             slug: torneio.slug,
             status: torneio.status,
             bannerUrl: torneio.bannerUrl,
-            templateUrl: torneio.templateUrl ?? null,
+            templateUrl: torneio.templateUrl ?? (await fundoLigaUrl(torneio)),
             esporteNome: torneio.esporteNome,
             superCampeonato: torneio.superCampeonato ?? false,
           }} 

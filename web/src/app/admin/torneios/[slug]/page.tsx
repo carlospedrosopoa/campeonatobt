@@ -53,6 +53,7 @@ type Torneio = {
   bannerUrl: string | null;
   logoUrl: string | null;
   templateUrl: string | null;
+  fundoLigaUrl?: string | null;
   organizadorId: string;
   esporteId: string | null;
   esporteNome: string | null;
@@ -144,7 +145,7 @@ export default function AdminTorneioDashboardPage() {
       setGerandoCardProgramacao(true);
       const result = await gerarCardProgramacaoTorneioAdmin({
         torneioNome: torneio.nome,
-        templateUrl: torneio.templateUrl ?? null,
+        templateUrl: torneio.templateUrl ?? torneio.fundoLigaUrl ?? null,
         salvarNoGcs: true,
         uploadFolder: `campeonatos/cards/programacao-torneio/${slugAtual}`,
         categorias: categorias.map((c) => ({ id: c.id, nome: c.nome, genero: c.genero, dataHorario: c.dataHorario })),
