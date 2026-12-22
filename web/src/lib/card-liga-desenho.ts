@@ -183,10 +183,10 @@ export function desenharDivulgacaoEtapa(ctx: CanvasRenderingContext2D, fundo: Da
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(textoCabendo(ctx, nomeNaData(fundo.dias[0], { month: "long" }), (px) => `700 ${px}px ${fontes.titulo}`, 230, 120, W), X - 6, 780);
+    ctx.fillText(textoCabendo(ctx, nomeNaData(fundo.dias[0], { month: "long" }), (px) => `700 ${px}px ${fontes.titulo}`, 210, 120, W), X - 6, 754);
     ctx.fillStyle = LARANJA_LIGA;
     ctx.font = `700 58px ${fontes.titulo}`;
-    ctx.fillText("DATA A DEFINIR PELA ARENA", X, 912);
+    ctx.fillText("DATA A DEFINIR PELA ARENA", X, 918);
   } else desenharData(ctx, fundo.dias, fontes);
 
   let y = 990;
