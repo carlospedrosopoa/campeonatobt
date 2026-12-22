@@ -3,7 +3,7 @@
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { CalendarDays, Flag, MapPin, Medal, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, ExternalLink, Flag, MapPin, Medal, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, LinkButton, PageHeader, TorneioStatusBadge } from "@/components/admin/ui";
 import { LigaForm, repasseParaForm, type OpcaoRanking } from "@/components/admin/ligas/liga-form";
 import { RepasseLiga, type FinanceiroEtapa, type Repasse } from "@/components/admin/ligas/repasse";
@@ -116,6 +116,11 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
         actions={
           !editando && (
             <>
+              {temporadas.some((t) => t.etapas.length > 0) && (
+                <LinkButton href={`/ligas/${liga.slug}`} target="_blank" icon={<ExternalLink />}>
+                  Página pública
+                </LinkButton>
+              )}
               <Button icon={<Pencil />} onClick={() => setEditando(true)}>
                 Editar
               </Button>

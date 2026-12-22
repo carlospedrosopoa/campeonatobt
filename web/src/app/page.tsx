@@ -2,6 +2,7 @@ import Link from "next/link";
 import { torneiosService } from "@/services/torneios.service";
 import { Calendar, MapPin, Trophy } from "lucide-react";
 import { cn, formatarDataOnly } from "@/lib/utils";
+import { LigasDestaque } from "@/components/publico/ligas-destaque";
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +52,10 @@ export default async function Home() {
             <p className="max-w-[900px] text-gray-500 md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
               Confira os próximos eventos e garanta sua inscrição.
             </p>
+          </div>
+
+          <div className="mb-6">
+            <LigasDestaque />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

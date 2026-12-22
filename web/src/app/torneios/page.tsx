@@ -3,6 +3,7 @@ import { torneiosService } from "@/services/torneios.service";
 import { torneioResultadosService } from "@/services/torneio-resultados.service";
 import { Calendar, MapPin, Search, Trophy } from "lucide-react";
 import { formatarDataOnly } from "@/lib/utils";
+import { LigasDestaque } from "@/components/publico/ligas-destaque";
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +39,8 @@ export default async function TorneiosPage({
           />
         </form>
       </div>
+
+      <LigasDestaque />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filtrados.map((torneio) => {

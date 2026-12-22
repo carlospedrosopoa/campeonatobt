@@ -8,6 +8,7 @@ import { Alert, Badge, Button, Card, CardHeader, EmptyState, GENERO_LABEL, PageH
 import { RankingForm, campo, formatarData, pontosParaForm, rotuloJanela } from "@/components/admin/rankings/ranking-form";
 import type { FaixaColocacao } from "@/db/schema";
 import { FAIXAS, FAIXA_LABEL } from "@/lib/faixas-colocacao";
+import { classificar, type Criterio } from "@/lib/ranking-classificacao";
 
 type Genero = "MASCULINO" | "FEMININO" | "MISTO" | "LIVRE";
 type Ranking = {
@@ -37,8 +38,6 @@ type Categoria = { id: string; nome: string; genero: Genero | null; inicioEntrad
 type Temporada = { id: string; nome: string; liga: string; torneioIds: string[] };
 type Dados = { ranking: Ranking; temporadas: Temporada[]; categorias: Categoria[] };
 type AtletaPlay = { id: string; nome: string; email: string; telefone?: string | null; fotoUrl?: string | null };
-type Criterio = "temporada" | "entrada" | "permanente";
-type Linha = Atleta & { temporada: number };
 const CRITERIO_LABEL: Record<Criterio, string> = { temporada: "Temporada", entrada: "Entrada", permanente: "Permanente" };
 const COLUNA_LABEL: Record<Criterio, string> = { temporada: "Temp.", entrada: "Entrada", permanente: "Perm." };
 
@@ -67,45 +66,6 @@ function Avatar({ nome, fotoUrl }: { nome: string; fotoUrl: string | null }) {
       {nome.slice(0, 1).toUpperCase()}
     </div>
   );
-}
-
-/** Lancamento conta no criterio? Entrada: a partir do inicio da janela; temporada: so as etapas dela. */
-function contaNo(criterio: Criterio, l: Lancamento, inicioEntrada: string | null, etapas: Set<string>) {
-  if (criterio === "entrada") return !inicioEntrada || l.dataReferencia >= inicioEntrada;
-  if (criterio === "temporada") return !!l.torneioId && etapas.has(l.torneioId);
-  return true;
-}
-
-/** Desempate pelos torneios que contam no criterio: melhor colocacao, numero de etapas e etapa mais recente. */
-function desempateTorneios(lancamentos: Lancamento[], usuarioId: string, conta: (l: Lancamento) => boolean) {
-  const torneios = lancamentos.filter((l) => l.usuarioId === usuarioId && l.tipo === "TORNEIO" && l.colocacao && conta(l));
-  return {
-    melhor: Math.min(FAIXAS.length, ...torneios.map((l) => FAIXAS.indexOf(l.colocacao!))),
-    etapas: torneios.length,
-    ultima: torneios.reduce((m, l) => (l.dataReferencia > m ? l.dataReferencia : m), ""),
-  };
-}
-
-/**
- * Ordena pelo criterio; empate: melhor colocacao em torneio, mais etapas, etapa mais recente, o outro criterio, nome.
- * Empate em tudo (menos o nome) divide a posicao.
- */
-function classificar(atletas: Linha[], criterio: Criterio, lancamentos: Lancamento[], conta: (l: Lancamento) => boolean) {
-  const outro: Criterio = criterio === "permanente" ? "entrada" : "permanente";
-  const comDesempate = atletas.map((a) => ({ ...a, d: desempateTorneios(lancamentos, a.usuarioId, conta) }));
-  const comparar = (a: (typeof comDesempate)[number], b: (typeof comDesempate)[number]) =>
-    b[criterio] - a[criterio] ||
-    a.d.melhor - b.d.melhor ||
-    b.d.etapas - a.d.etapas ||
-    b.d.ultima.localeCompare(a.d.ultima) ||
-    b[outro] - a[outro];
-  const ordenados = comDesempate.sort((a, b) => comparar(a, b) || a.nome.localeCompare(b.nome, "pt-BR"));
-  let posicao = 0;
-  return ordenados.map((a, i) => {
-    const ant = ordenados[i - 1];
-    if (!ant || comparar(ant, a) !== 0) posicao = i + 1;
-    return { ...a, posicao };
-  });
 }
 
 export default function RankingPage({ params }: { params: Promise<{ id: string }> }) {
@@ -155,20 +115,7 @@ export default function RankingPage({ params }: { params: Promise<{ id: string }
 
   const classificacao = useMemo(() => {
     if (!categoria) return [];
-    const etapas = new Set(temporada?.torneioIds ?? []);
-    const conta = (l: Lancamento) => contaNo(criterio, l, categoria.inicioEntrada, etapas);
-    const linhas: Linha[] = categoria.atletas.map((a) => ({
-      ...a,
-      temporada: categoria.lancamentos
-        .filter((l) => l.usuarioId === a.usuarioId && contaNo("temporada", l, null, etapas))
-        .reduce((s, l) => s + l.pontos, 0),
-    }));
-    // na temporada so entra quem jogou alguma etapa dela
-    const participantes =
-      criterio === "temporada"
-        ? linhas.filter((a) => categoria.lancamentos.some((l) => l.usuarioId === a.usuarioId && contaNo("temporada", l, null, etapas)))
-        : linhas;
-    return classificar(participantes, criterio, categoria.lancamentos, conta);
+    return classificar(categoria, criterio, temporada?.torneioIds ?? []);
   }, [categoria, criterio, temporada]);
   const criterios: Criterio[] = temporada ? ["temporada", "entrada", "permanente"] : ["entrada", "permanente"];
 
