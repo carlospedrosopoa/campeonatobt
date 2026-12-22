@@ -15,6 +15,15 @@ export type CardLiga = {
 
 const SITE = "torneios.playnaquadra.com.br";
 
+/**
+ * Versao clara de logos que somem no tamanho do card. A chave e a imagem do cadastro do Play:
+ * se a arena trocar o logo la, o novo passa a valer sozinho.
+ */
+const LOGO_NO_CARD: Record<string, string> = {
+  // Arena BT Osorio
+  "https://storage.googleapis.com/my-image-database-bucket/points/1c858d71-d340-4ee8-bcfd-a2a11a7cd0d0.jpeg": `https://${SITE}/logos/arena-bt-osorio-claro.png`,
+};
+
 export function urlFundoLiga(slug: string) {
   return `/api/v1/torneios/${slug}/card-liga`;
 }
@@ -76,9 +85,11 @@ export async function cardLigaDoTorneio(torneioId: string): Promise<CardLiga | n
   const iguais = <T,>(v: T[]) => (new Set(v).size === 1 ? v[0] : null);
   const valor = primeira || Number(iguais(cats.map((c) => c.valor)) ?? 0) || null;
 
+  const logoArena = play.find((a) => a.id === t.sede)?.logoUrl ?? copias[0]?.logoUrl ?? null;
+
   return {
     logoLigaUrl: t.logoLiga,
-    logoArenaUrl: play.find((a) => a.id === t.sede)?.logoUrl ?? copias[0]?.logoUrl ?? null,
+    logoArenaUrl: logoArena && (LOGO_NO_CARD[logoArena] ?? logoArena),
     fundo: {
       arena: t.local.trim(),
       etapa: numerarEtapas(daTemporada).find((e) => e.torneioId === torneioId)?.numero ?? 1,
