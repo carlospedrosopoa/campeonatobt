@@ -79,7 +79,12 @@ export type CriarTorneioDTO = {
 export type ClonarTorneioDTO = {
   torneioOrigemId: string;
   nome: string;
+  /** muda a sede e a data de inicio; data fim e horario das categorias andam os mesmos dias */
+  ajustes?: { descricao: string | null; local: string; pointIdSede: string; dataInicio: string };
 };
+
+const DIA_MS = 24 * 60 * 60 * 1000;
+const somarDias = (data: string, dias: number) => new Date(Date.parse(`${data}T00:00:00Z`) + dias * DIA_MS).toISOString().slice(0, 10);
 
 const normalizeDecimal = (value: string | number | null | undefined) => {
   if (value === undefined) return undefined;
@@ -433,7 +438,8 @@ export class TorneiosService {
     };
   }
 
-  async clonarSemInscricoes(dados: ClonarTorneioDTO) {
+  /** `executor`: transacao de quem chama, para clonar junto com outras gravacoes. */
+  async clonarSemInscricoes(dados: ClonarTorneioDTO, executor: Pick<typeof db, "transaction"> = db) {
     const nome = String(dados.nome || "").trim();
     if (!nome) {
       throw new Error("Informe o nome do novo torneio.");
@@ -462,22 +468,28 @@ export class TorneiosService {
       db.select({ usuarioId: torneioAdministradores.usuarioId }).from(torneioAdministradores).where(eq(torneioAdministradores.torneioId, origem.id)),
     ]);
 
-    const novoTorneio = await db.transaction(async (tx) => {
+    const { ajustes } = dados;
+    const dias = ajustes ? Math.round((Date.parse(ajustes.dataInicio) - Date.parse(origem.dataInicio)) / DIA_MS) : 0;
+
+    const novoTorneio = await executor.transaction(async (tx) => {
       const slug = await this.gerarSlugDisponivel(nome, tx);
       const [clonado] = await tx
         .insert(torneios)
         .values({
           nome,
           slug,
-          descricao: origem.descricao,
-          dataInicio: origem.dataInicio,
-          dataFim: origem.dataFim,
-          local: origem.local,
+          descricao: ajustes ? ajustes.descricao : origem.descricao,
+          dataInicio: ajustes?.dataInicio ?? origem.dataInicio,
+          dataFim: somarDias(origem.dataFim, dias),
+          local: ajustes?.local ?? origem.local,
           status: "RASCUNHO",
           oculto: true,
           inscricaoComIa: origem.inscricaoComIa,
           capitaesGerenciamJogos: origem.capitaesGerenciamJogos,
           operacaoAoVivo: origem.operacaoAoVivo,
+          aquecimentoMin: origem.aquecimentoMin,
+          chamadaAutomatica: origem.chamadaAutomatica,
+          whatsappChamada: origem.whatsappChamada,
           modeloTorneio: origem.modeloTorneio,
           superCampeonato: origem.superCampeonato,
           superCampeonatoFormato: origem.superCampeonatoFormato,
@@ -493,7 +505,7 @@ export class TorneiosService {
           pixNome: origem.pixNome,
           pixCidade: origem.pixCidade,
           camisetaOpcoes: origem.camisetaOpcoes,
-          pointIdSede: origem.pointIdSede,
+          pointIdSede: ajustes?.pointIdSede ?? origem.pointIdSede,
           esporteId: origem.esporteId,
           organizadorId: origem.organizadorId,
           bannerUrl: origem.bannerUrl,
@@ -561,7 +573,8 @@ export class TorneiosService {
             genero: categoria.genero,
             valorInscricao: categoria.valorInscricao,
             vagasMaximas: categoria.vagasMaximas,
-            dataHorario: categoria.dataHorario,
+            dataHorario: categoria.dataHorario && new Date(categoria.dataHorario.getTime() + dias * DIA_MS),
+            tipoCardInscricao: categoria.tipoCardInscricao,
           })
           .returning();
 

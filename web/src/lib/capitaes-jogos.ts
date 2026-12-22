@@ -4,17 +4,25 @@ import { db } from "@/db";
 import { equipeIntegrantes, partidas, torneios } from "@/db/schema";
 
 /**
- * Agendar jogo e informar/confirmar placar pelo app so valem na competicao com a flag
- * `capitaesGerenciamJogos` ligada. Devolve a resposta 403 quando o recurso esta desligado.
+ * Informar/confirmar placar pelo app so vale na competicao com a flag `capitaesGerenciamJogos` ligada;
+ * agendar (data, hora e arena), so se alem disso ela for super campeonato: nos outros torneios a
+ * organizacao monta a programacao. Devolve a resposta 403 quando o recurso esta desligado.
  */
-export async function bloqueioRecursoCapitaes(partidaId: string): Promise<NextResponse | null> {
+export async function bloqueioRecursoCapitaes(partidaId: string, recurso: "PLACAR" | "AGENDAMENTO"): Promise<NextResponse | null> {
   const [row] = await db
-    .select({ habilitado: torneios.capitaesGerenciamJogos })
+    .select({ habilitado: torneios.capitaesGerenciamJogos, superCampeonato: torneios.superCampeonato })
     .from(partidas)
     .innerJoin(torneios, eq(torneios.id, partidas.torneioId))
     .where(eq(partidas.id, partidaId))
     .limit(1);
-  if (!row || row.habilitado) return null;
+  if (!row) return null;
+  if (row.habilitado && (recurso === "PLACAR" || row.superCampeonato)) return null;
+  if (row.habilitado) {
+    return NextResponse.json(
+      { error: "Nesta competição a data e o horário dos jogos são definidos pela organização.", code: "RECURSO_CAPITAES_DESATIVADO" },
+      { status: 403 }
+    );
+  }
   return NextResponse.json(
     { error: "Nesta competição o agendamento e o placar são feitos pela organização.", code: "RECURSO_CAPITAES_DESATIVADO" },
     { status: 403 }

@@ -58,7 +58,7 @@ async function carregarPartidaDoAtleta(request: NextRequest, partidaId: string) 
     .limit(1);
   const partida = partidaRows[0];
   if (!partida) return NextResponse.json({ error: "Partida não encontrada" }, { status: 404 });
-  const bloqueio = await bloqueioRecursoCapitaes(id);
+  const bloqueio = await bloqueioRecursoCapitaes(id, "AGENDAMENTO");
   if (bloqueio) return bloqueio;
 
   if (partida.status === "FINALIZADA" || partida.status === "WO") {

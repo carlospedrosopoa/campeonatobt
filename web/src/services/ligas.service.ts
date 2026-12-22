@@ -16,6 +16,8 @@ import {
 } from "@/db/schema";
 import { contarEtapas, numerarEtapas } from "@/lib/etapas-liga";
 import { slugify } from "@/lib/utils";
+import { arenasDoPlay } from "@/services/arenas-play.service";
+import { torneiosService } from "@/services/torneios.service";
 
 export class ErroLiga extends Error {
   constructor(
@@ -379,6 +381,94 @@ export async function adicionarEtapa(ligaId: string, temporadaId: string, tornei
     if (repetido(e)) throw new ErroLiga("Esse torneio já é etapa de uma liga");
     throw e;
   }
+}
+
+/** Troca, no texto, os nomes da sede antiga pelo da nova e o numero da etapa. */
+function textoDaNovaEtapa(texto: string, sedeAntiga: string[], sedeNova: string, numero: number) {
+  // de uma vez so e do nome maior para o menor, para um nome nao ser trocado dentro do outro
+  const nomes = sedeAntiga
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const t = nomes.length ? texto.replace(new RegExp(nomes.join("|"), "gi"), () => sedeNova) : texto;
+  return t.replace(/\d+\s*ª(\s+etapa)/gi, `${numero}ª$1`);
+}
+
+/**
+ * Gera os torneios da proxima etapa copiando o ultimo torneio de cada nivel (categorias, regras, valores, Pix...),
+ * sem inscricoes, em rascunho e oculto; muda so a arena sede e a data. Tudo ou nada.
+ */
+export async function gerarEtapa(ligaId: string, temporadaId: string, itens: unknown) {
+  await garantirTemporada(ligaId, temporadaId);
+  const lista = (Array.isArray(itens) ? itens : []).map((i) => ({
+    modeloId: String(i?.modeloId ?? ""),
+    arenaId: String(i?.arenaId ?? ""),
+    data: String(i?.data ?? ""),
+  }));
+  if (!lista.length) throw new ErroLiga("Informe a arena sede e a data de pelo menos uma categoria");
+  if (lista.some((i) => !DATA.test(i.data) || Number.isNaN(Date.parse(i.data)))) throw new ErroLiga("Informe a data de cada torneio");
+
+  const arenas = await arenasDoPlay();
+  if (!arenas.length) throw new ErroLiga("Não foi possível carregar as arenas do Play Na Quadra. Tente de novo em instantes.", 502);
+
+  return db.transaction(async (tx) => {
+    // trava a temporada: dois cliques ao mesmo tempo nao geram a mesma etapa duas vezes
+    await tx.select({ id: ligaTemporadas.id }).from(ligaTemporadas).where(eq(ligaTemporadas.id, temporadaId)).for("update");
+    const daLiga = await tx
+      .select({
+        temporadaId: ligaEtapas.temporadaId,
+        nivel: ligaEtapas.nivel,
+        torneioId: torneios.id,
+        nome: torneios.nome,
+        descricao: torneios.descricao,
+        data: torneios.dataInicio,
+        local: torneios.local,
+        sede: torneios.pointIdSede,
+      })
+      .from(ligaEtapas)
+      .innerJoin(ligaTemporadas, eq(ligaTemporadas.id, ligaEtapas.temporadaId))
+      .innerJoin(torneios, eq(torneios.id, ligaEtapas.torneioId))
+      .where(eq(ligaTemporadas.ligaId, ligaId))
+      .orderBy(desc(torneios.dataInicio));
+
+    const niveis = new Set<string | null>();
+    const criados: { id: string; nome: string }[] = [];
+    for (const item of lista) {
+      const modelo = daLiga.find((t) => t.torneioId === item.modeloId);
+      if (!modelo) throw new ErroLiga("O torneio usado como modelo não é desta liga");
+      const rotulo = modelo.nivel ? `Categoria ${modelo.nivel}` : "Torneio";
+      if (niveis.has(modelo.nivel)) throw new ErroLiga(`${rotulo}: só um torneio por etapa`);
+      niveis.add(modelo.nivel);
+      const arena = arenas.find((a) => a.id === item.arenaId);
+      if (!arena) throw new ErroLiga(`${rotulo}: escolha a arena sede`);
+
+      const doNivel = daLiga.filter((t) => t.temporadaId === temporadaId && t.nivel === modelo.nivel);
+      if (doNivel[0] && item.data <= doNivel[0].data) {
+        throw new ErroLiga(`${rotulo}: a data precisa ser depois da última etapa (${doNivel[0].data.split("-").reverse().join("/")})`);
+      }
+      const numero = doNivel.length + 1;
+      // mesma arena, mesmo texto de local em toda a liga: o repasse soma por ele
+      const local = daLiga.find((t) => t.sede === arena.id)?.local.trim() ?? arena.nome;
+      const sedeAntiga = [modelo.local.trim(), arenas.find((a) => a.id === modelo.sede)?.nome ?? ""];
+      const nome = textoDaNovaEtapa(modelo.nome, sedeAntiga, local, numero);
+      const novo = await torneiosService.clonarSemInscricoes(
+        {
+          torneioOrigemId: modelo.torneioId,
+          nome,
+          ajustes: {
+            descricao: modelo.descricao && textoDaNovaEtapa(modelo.descricao, sedeAntiga, local, numero),
+            local,
+            pointIdSede: arena.id,
+            dataInicio: item.data,
+          },
+        },
+        tx
+      );
+      await tx.insert(ligaEtapas).values({ temporadaId, torneioId: novo.id, nivel: modelo.nivel });
+      criados.push({ id: novo.id, nome });
+    }
+    return { criados };
+  });
 }
 
 /** Troca o nivel e/ou a temporada da etapa. */

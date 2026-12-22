@@ -9,12 +9,14 @@ import {
   detalharLiga,
   excluirLiga,
   excluirTemporada,
+  gerarEtapa,
   opcoesRanking,
   registrarRepasse,
   removerEtapa,
   renomearTemporada,
   torneiosDisponiveis,
 } from "@/services/ligas.service";
+import { arenasDoPlay } from "@/services/arenas-play.service";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -66,6 +68,8 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
  *   torneios: torneios que ainda nao sao etapa
  *   criarTemporada (nome) | renomearTemporada (temporadaId, nome) | excluirTemporada (temporadaId)
  *   adicionarEtapa (temporadaId, torneioId, nivel?) | editarEtapa (etapaId, nivel?, temporadaId?) | removerEtapa (etapaId)
+ *   arenas: arenas do Play na Quadra para escolher a sede
+ *   gerarEtapa (temporadaId, itens: [{ modeloId, arenaId, data }]): copia o ultimo torneio de cada nivel
  *   repasse (etapaId, feitoEm: AAAA-MM-DD ou vazio para desfazer, valor: total repassado, obs?)
  */
 export async function POST(request: NextRequest, { params }: Ctx) {
@@ -77,6 +81,8 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     const temporadaId = String(b.temporadaId ?? "");
     const etapaId = String(b.etapaId ?? "");
     if (b.acao === "torneios") return NextResponse.json({ torneios: await torneiosDisponiveis() });
+    if (b.acao === "arenas") return NextResponse.json({ arenas: await arenasDoPlay() });
+    if (b.acao === "gerarEtapa") return NextResponse.json(await gerarEtapa(id, temporadaId, b.itens));
     if (b.acao === "criarTemporada") return NextResponse.json(await criarTemporada(id, b.nome));
     if (b.acao === "adicionarEtapa") return NextResponse.json(await adicionarEtapa(id, temporadaId, b.torneioId, b.nivel));
     if (b.acao === "renomearTemporada") await renomearTemporada(id, temporadaId, b.nome);

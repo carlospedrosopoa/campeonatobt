@@ -241,7 +241,7 @@ export const torneios = pgTable('torneios', {
   superCampeonato: boolean('super_campeonato').default(false).notNull(),
   superCampeonatoFormato: superCampeonatoFormatoEnum('super_campeonato_formato').default('2_SET_SUPER_TIE'),
   cardApenasComFotos: boolean('card_apenas_com_fotos').default(false).notNull(),
-  // capitaes agendam o jogo e informam/confirmam o placar pelo app
+  // atletas informam o placar pelo app e, so no super campeonato, tambem agendam o jogo
   capitaesGerenciamJogos: boolean('capitaes_gerenciam_jogos').default(false).notNull(),
   // operacao ao vivo: fila automatica, tela da quadra e telao com chamada por voz
   operacaoAoVivo: boolean('operacao_ao_vivo').default(false).notNull(),
