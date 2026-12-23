@@ -160,7 +160,8 @@ export type PedidoCobranca = {
   metodo: unknown;
   /** vazio = so a parte de quem paga */
   itens?: unknown;
-  cpf: unknown;
+  /** so no cartao (CPF do titular); no Pix e ignorado */
+  cpf?: unknown;
   /** para cadastro sem e-mail de verdade */
   email?: unknown;
   cartao?: { token?: unknown; bandeira?: unknown } | null;
@@ -177,8 +178,8 @@ export async function criarCobranca(p: PedidoCobranca) {
   if (metodo !== "PIX" && metodo !== "CARTAO") throw new ErroCobranca("Escolha Pix ou cartão");
   if (!metodosDoTorneio(t.cobrancaFormas).includes(metodo)) throw new ErroCobranca("Este torneio aceita só Pix");
 
-  const cpf = String(p.cpf ?? "").replace(/\D/g, "");
-  if (!cpfValido(cpf)) throw new ErroCobranca("Informe um CPF válido");
+  const cpf = metodo === "CARTAO" ? String(p.cpf ?? "").replace(/\D/g, "") : null;
+  if (cpf !== null && !cpfValido(cpf)) throw new ErroCobranca("Informe um CPF válido");
   const cartao = metodo === "CARTAO" ? { token: String(p.cartao?.token ?? "").trim(), bandeira: String(p.cartao?.bandeira ?? "").trim() } : undefined;
   if (cartao && (!cartao.token || !cartao.bandeira)) throw new ErroCobranca("Preencha os dados do cartão");
 
