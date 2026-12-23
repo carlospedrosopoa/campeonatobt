@@ -11,6 +11,7 @@ import {
   usuarios,
 } from "@/db/schema";
 import { ehEmailAvulso } from "@/lib/atleta-avulso";
+import { lerCodigoPagamento } from "@/lib/link-pagamento";
 import { ErroHub, chavePublicaMercadoPago, consultarPagamentoHub, criarPagamentoHub, hubConfigurado, type SituacaoHub } from "@/lib/hub-pagamentos";
 
 export class ErroCobranca extends Error {
@@ -37,6 +38,8 @@ const DIA_MS = 24 * 60 * 60 * 1000;
 const FOLGA_PIX_MS = 30 * 60 * 1000;
 // pagamento sem resposta: segura uma nova tentativa no cartao por este tempo
 const ESPERA_INCERTA_MS = 30 * 60 * 1000;
+// o link de pagamento abre sem login: teto de cobrancas geradas por atleta no torneio, por hora
+const MAX_POR_HORA = 10;
 
 const centavos = (v: number) => Math.round(v * 100);
 const chaveItem = (i: { inscricaoId: string | null; usuarioId: string | null }) => `${i.inscricaoId}:${i.usuarioId}`;
@@ -87,7 +90,7 @@ export async function itensDoAtleta(torneioId: string, usuarioId: string, execut
 
 async function torneioQueCobra(torneioId: string) {
   const [t] = await db
-    .select({ id: torneios.id, nome: torneios.nome, status: torneios.status, cobrancaPor: torneios.cobrancaPor, cobrancaFormas: torneios.cobrancaFormas })
+    .select({ id: torneios.id, nome: torneios.nome, status: torneios.status, logoUrl: torneios.logoUrl, cobrancaPor: torneios.cobrancaPor, cobrancaFormas: torneios.cobrancaFormas })
     .from(torneios)
     .where(eq(torneios.id, torneioId))
     .limit(1);
@@ -98,17 +101,57 @@ async function torneioQueCobra(torneioId: string) {
 /** O que o atleta tem a pagar e como pode pagar. */
 export async function opcoesDePagamento(torneioId: string, usuarioId: string) {
   const t = await torneioQueCobra(torneioId);
-  const online = t.cobrancaPor === "PLAY" && hubConfigurado();
+  const [atleta] = await db.select({ nome: usuarios.nome, email: usuarios.email }).from(usuarios).where(eq(usuarios.id, usuarioId)).limit(1);
+  if (!atleta) throw new ErroCobranca("Atleta não encontrado", 404);
+  const online = t.cobrancaPor === "PLAY" && t.status !== "CANCELADO" && hubConfigurado();
   const metodos = online ? metodosDoTorneio(t.cobrancaFormas) : [];
   return {
-    torneio: { id: t.id, nome: t.nome },
+    torneio: { id: t.id, nome: t.nome, logoUrl: t.logoUrl, cancelado: t.status === "CANCELADO" },
+    atleta: atleta.nome,
+    // sem expor o e-mail: a tela so sabe se precisa pedir um
+    precisaEmail: !emailValido(atleta.email || ""),
     cobrancaPor: t.cobrancaPor,
     online,
     metodos,
     chavePublica: metodos.includes("CARTAO") ? chavePublicaMercadoPago() : null,
     itens: (await itensDoAtleta(torneioId, usuarioId)).map((i) => ({ ...i, meu: i.usuarioId === usuarioId })),
+    aberta: online ? await cobrancaAberta(torneioId, usuarioId) : null,
   };
 }
+
+/** Pix ainda valido ou cartao em analise: a tela volta nele se o celular recarregar a pagina. */
+async function cobrancaAberta(torneioId: string, usuarioId: string) {
+  const [c] = await db
+    .select({ id: cobrancasOnline.id })
+    .from(cobrancasOnline)
+    .where(
+      and(
+        eq(cobrancasOnline.torneioId, torneioId),
+        eq(cobrancasOnline.pagadorUsuarioId, usuarioId),
+        eq(cobrancasOnline.status, "PENDENTE"),
+        sql`${cobrancasOnline.transacaoId} is not null`,
+        or(eq(cobrancasOnline.metodo, "CARTAO"), and(sql`${cobrancasOnline.pixCopiaCola} is not null`, gt(cobrancasOnline.expiraEm, new Date()))),
+        // se alguma parte ja foi paga de outro jeito, pagar de novo seria em dobro
+        sql`not exists (select 1 from cobranca_online_itens i join inscricao_pagamentos p on p.inscricao_id = i.inscricao_id and p.usuario_id = i.usuario_id where i.cobranca_id = ${cobrancasOnline.id} and p.pago)`
+      )
+    )
+    .orderBy(desc(cobrancasOnline.criadoEm))
+    .limit(1);
+  return c ? verCobranca(c.id) : null;
+}
+
+export function quemPagaPeloLink(codigo: string) {
+  const r = lerCodigoPagamento(codigo);
+  if (!r) throw new ErroCobranca("Link de pagamento inválido. Peça um novo à organização.", 404);
+  return r;
+}
+
+export async function opcoesDoLink(codigo: string) {
+  const { torneioId, usuarioId } = quemPagaPeloLink(codigo);
+  return opcoesDePagamento(torneioId, usuarioId);
+}
+
+export type OpcoesPagamento = Awaited<ReturnType<typeof opcoesDePagamento>>;
 
 export type PedidoCobranca = {
   torneioId: string;
@@ -195,6 +238,12 @@ export async function criarCobranca(p: PedidoCobranca) {
         if (igual) return { existente: c.id };
       }
     }
+
+    const [{ n }] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(cobrancasOnline)
+      .where(and(eq(cobrancasOnline.torneioId, t.id), eq(cobrancasOnline.pagadorUsuarioId, p.usuarioId), gt(cobrancasOnline.criadoEm, new Date(agora - 60 * 60 * 1000))));
+    if (n >= MAX_POR_HORA) throw new ErroCobranca("Muitas tentativas de pagamento. Aguarde uma hora e tente de novo.", 429);
 
     const [nova] = await tx
       .insert(cobrancasOnline)
@@ -377,8 +426,10 @@ async function sincronizarPendentes(filtro: ReturnType<typeof eq>, metodo?: Meto
 async function verCobranca(id: string) {
   const [c] = await db.select().from(cobrancasOnline).where(eq(cobrancasOnline.id, id)).limit(1);
   if (!c) throw new ErroCobranca("Pagamento não encontrado", 404);
+  const itens = await db.select({ nome: cobrancaOnlineItens.atletaNome }).from(cobrancaOnlineItens).where(eq(cobrancaOnlineItens.cobrancaId, id));
   return {
     id: c.id,
+    atletas: [...new Set(itens.map((i) => i.nome))],
     metodo: c.metodo,
     status: c.status,
     valor: Number(c.valor),
@@ -389,9 +440,9 @@ async function verCobranca(id: string) {
 }
 
 /** Situacao para a tela de quem paga; enquanto pendente, confere no Mercado Pago. */
-export async function acompanharCobranca(id: string, usuarioId: string) {
+export async function acompanharCobranca(id: string, usuarioId: string, torneioId?: string) {
   const [c] = await db.select().from(cobrancasOnline).where(eq(cobrancasOnline.id, id)).limit(1);
-  if (!c || c.pagadorUsuarioId !== usuarioId) throw new ErroCobranca("Pagamento não encontrado", 404);
+  if (!c || c.pagadorUsuarioId !== usuarioId || (torneioId && c.torneioId !== torneioId)) throw new ErroCobranca("Pagamento não encontrado", 404);
   if (c.status === "PENDENTE") await sincronizarPendentes(eq(cobrancasOnline.id, id));
   return verCobranca(id);
 }

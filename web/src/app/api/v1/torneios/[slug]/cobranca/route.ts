@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { requireTournamentAdminBySlug, negarCriadorSmart } from "@/lib/torneio-admin-auth";
 import { db } from "@/db";
+import { hubConfigurado } from "@/lib/hub-pagamentos";
+import { caminhoPagamento } from "@/lib/link-pagamento";
 import { categorias, equipeIntegrantes, equipes, inscricaoPagamentos, inscricoes, usuarios } from "@/db/schema";
 
 const STATUS_INSCRICOES_ATIVAS = ["APROVADA", "PENDENTE", "FILA_ESPERA"] as const;
@@ -113,11 +115,18 @@ export async function GET(
       });
     }
 
+    const online = torneio.cobrancaPor === "PLAY" && torneio.status !== "CANCELADO" && hubConfigurado();
     const result = Array.from(atletas.values()).map((atleta) => {
       const total = atleta.itens.reduce((acc, item) => acc + Number(item.valor || 0), 0);
       const totalPendente = atleta.itens.reduce((acc, item) => acc + (item.pago ? 0 : Number(item.valor || 0)), 0);
+      // fila de espera ainda nao paga
+      const aPagar = atleta.itens.reduce(
+        (acc, item) => acc + (item.pago || !["APROVADA", "PENDENTE"].includes(item.inscricaoStatus) ? 0 : Number(item.valor || 0)),
+        0
+      );
       return {
         ...atleta,
+        link: online && aPagar > 0 ? { caminho: caminhoPagamento(torneio.id, atleta.atletaId), valor: aPagar } : null,
         total: total.toFixed(2),
         totalPendente: totalPendente.toFixed(2),
       };
