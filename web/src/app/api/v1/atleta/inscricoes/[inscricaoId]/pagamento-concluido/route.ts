@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth-request";
 import { db } from "@/db";
-import { equipeIntegrantes, inscricaoPagamentos, inscricoes } from "@/db/schema";
+import { equipeIntegrantes, inscricaoPagamentos, inscricoes, torneios } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 
 export async function POST(
@@ -16,12 +16,15 @@ export async function POST(
   if (!id) return NextResponse.json({ error: "inscricaoId inválido" }, { status: 400 });
 
   const ins = await db
-    .select({ inscricaoId: inscricoes.id, equipeId: inscricoes.equipeId })
+    .select({ inscricaoId: inscricoes.id, equipeId: inscricoes.equipeId, cobrancaPor: torneios.cobrancaPor })
     .from(inscricoes)
+    .innerJoin(torneios, eq(torneios.id, inscricoes.torneioId))
     .where(eq(inscricoes.id, id))
     .limit(1);
   const row = ins[0];
   if (!row) return NextResponse.json({ error: "Inscrição não encontrada" }, { status: 404 });
+
+  if (row.cobrancaPor === "PLAY") return NextResponse.json({ error: "Neste torneio o pagamento é confirmado sozinho" }, { status: 400 });
 
   const membro = await db
     .select({ id: equipeIntegrantes.id })

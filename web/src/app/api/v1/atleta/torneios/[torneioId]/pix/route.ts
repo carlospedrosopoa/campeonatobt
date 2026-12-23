@@ -91,12 +91,17 @@ export async function GET(
       pixChave: torneios.pixChave,
       pixNome: torneios.pixNome,
       pixCidade: torneios.pixCidade,
+      cobrancaPor: torneios.cobrancaPor,
     })
     .from(torneios)
     .where(eq(torneios.id, tId))
     .limit(1);
   const torneioData = torneioRows[0];
   if (!torneioData) return NextResponse.json({ error: "Torneio não encontrado" }, { status: 404 });
+
+  if (torneioData.cobrancaPor === "PLAY") {
+    return NextResponse.json({ error: "O pagamento deste torneio é online: atualize a página para gerar o Pix" }, { status: 400 });
+  }
 
   const pixChave = (torneioData.pixChave || "").trim();
   const pixNome = (torneioData.pixNome || "").trim();

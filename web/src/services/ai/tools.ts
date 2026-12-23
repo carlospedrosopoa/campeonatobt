@@ -1256,6 +1256,7 @@ async function buildPixForRegistration(inscricaoId: string, athleteUserId: strin
       pixChave: torneios.pixChave,
       pixNome: torneios.pixNome,
       pixCidade: torneios.pixCidade,
+      cobrancaPor: torneios.cobrancaPor,
       categoriaNome: categorias.nome,
       categoriaValorInscricao: categorias.valorInscricao,
       pago: inscricaoPagamentos.pago,
@@ -1278,7 +1279,7 @@ async function buildPixForRegistration(inscricaoId: string, athleteUserId: strin
   const pixChave = (data.pixChave || "").trim();
   const pixNome = (data.pixNome || "").trim();
   const pixCidade = (data.pixCidade || "").trim();
-  if (!pixChave || !pixNome || !pixCidade) return null;
+  if (data.cobrancaPor === "PLAY" || !pixChave || !pixNome || !pixCidade) return null;
 
   const status = data.pagamentoStatus ?? (Boolean(data.pago) ? "PAGO" : "PENDENTE");
   const valor = formatAmount((data.valorDevido ?? data.categoriaValorInscricao) as string | null);

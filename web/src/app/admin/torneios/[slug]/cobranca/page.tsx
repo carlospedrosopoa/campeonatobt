@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { ArrowLeft, DollarSign, RefreshCw } from "lucide-react";
+import { CobrancaOnline } from "@/components/admin/torneios/cobranca-online";
 
 type CobrancaItem = {
   inscricaoId: string;
@@ -320,6 +321,8 @@ export default function AdminCobrancaInscricoesPage() {
 
       {erro ? <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{erro}</div> : null}
       {aviso ? <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{aviso}</div> : null}
+
+      <CobrancaOnline slug={slug} atualizar={data} onPagamentos={() => void carregar()} />
 
       {!carregando && data && resumoPorValorGeral.length > 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

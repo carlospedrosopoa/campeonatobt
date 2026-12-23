@@ -66,6 +66,8 @@ export type CriarTorneioDTO = {
   pixChave?: string | null;
   pixNome?: string | null;
   pixCidade?: string | null;
+  cobrancaPor?: "ARENA" | "PLAY";
+  cobrancaFormas?: "PIX" | "PIX_CARTAO";
   camisetaOpcoes?: string[] | null;
   pointIdSede?: string | null;
   organizadorId?: string;
@@ -182,6 +184,8 @@ export class TorneiosService {
         pixChave: torneios.pixChave,
         pixNome: torneios.pixNome,
         pixCidade: torneios.pixCidade,
+        cobrancaPor: torneios.cobrancaPor,
+        cobrancaFormas: torneios.cobrancaFormas,
         camisetaOpcoes: torneios.camisetaOpcoes,
         esporteNome: esportes.nome,
       })
@@ -243,6 +247,8 @@ export class TorneiosService {
         pixChave: torneios.pixChave,
         pixNome: torneios.pixNome,
         pixCidade: torneios.pixCidade,
+        cobrancaPor: torneios.cobrancaPor,
+        cobrancaFormas: torneios.cobrancaFormas,
         camisetaOpcoes: torneios.camisetaOpcoes,
         esporteNome: esportes.nome,
       })
@@ -298,6 +304,8 @@ export class TorneiosService {
         pixChave: torneios.pixChave,
         pixNome: torneios.pixNome,
         pixCidade: torneios.pixCidade,
+        cobrancaPor: torneios.cobrancaPor,
+        cobrancaFormas: torneios.cobrancaFormas,
         camisetaOpcoes: torneios.camisetaOpcoes,
         esporteNome: esportes.nome,
       })
@@ -351,6 +359,8 @@ export class TorneiosService {
       pixChave: torneios.pixChave,
       pixNome: torneios.pixNome,
       pixCidade: torneios.pixCidade,
+        cobrancaPor: torneios.cobrancaPor,
+        cobrancaFormas: torneios.cobrancaFormas,
       camisetaOpcoes: torneios.camisetaOpcoes,
       pointIdSede: torneios.pointIdSede,
       organizadorId: torneios.organizadorId,
@@ -504,6 +514,8 @@ export class TorneiosService {
           pixChave: origem.pixChave,
           pixNome: origem.pixNome,
           pixCidade: origem.pixCidade,
+          cobrancaPor: origem.cobrancaPor,
+          cobrancaFormas: origem.cobrancaFormas,
           camisetaOpcoes: origem.camisetaOpcoes,
           pointIdSede: ajustes?.pointIdSede ?? origem.pointIdSede,
           esporteId: origem.esporteId,

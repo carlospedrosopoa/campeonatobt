@@ -271,6 +271,9 @@ export const torneios = pgTable('torneios', {
   pixChave: text('pix_chave'),
   pixNome: text('pix_nome'),
   pixCidade: text('pix_cidade'),
+  // quem cobra as inscricoes: a arena sede (comanda dela) ou o Play Na Quadra (online); formas so valem no PLAY
+  cobrancaPor: text('cobranca_por').$type<'ARENA' | 'PLAY'>().default('ARENA').notNull(),
+  cobrancaFormas: text('cobranca_formas').$type<'PIX' | 'PIX_CARTAO'>().default('PIX').notNull(),
   camisetaOpcoes: json('camiseta_opcoes').$type<string[]>(),
   // arena sede (Point do Play na Quadra): a arena que ve o torneio e gera as comandas das inscricoes
   pointIdSede: text('point_id_sede'),
@@ -358,6 +361,36 @@ export const inscricaoPagamentos = pgTable('inscricao_pagamentos', {
 }, (t) => ({
   unq: unique().on(t.inscricaoId, t.usuarioId),
 }));
+
+// Pagamento online de inscricoes pelo hub (Mercado Pago); registro de dinheiro, nao some com o torneio
+export const cobrancasOnline = pgTable('cobrancas_online', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  torneioId: uuid('torneio_id').references(() => torneios.id, { onDelete: 'set null' }),
+  pagadorUsuarioId: uuid('pagador_usuario_id').references(() => usuarios.id, { onDelete: 'set null' }),
+  descricao: text('descricao').notNull(),
+  transacaoId: text('transacao_id').unique(),
+  metodo: text('metodo').$type<'PIX' | 'CARTAO'>().notNull(),
+  // INCERTA: o hub nao respondeu e nao se sabe se cobrou
+  status: text('status').$type<'PENDENTE' | 'PAGA' | 'CANCELADA' | 'DEVOLVIDA' | 'INCERTA'>().default('PENDENTE').notNull(),
+  valor: decimal('valor', { precision: 10, scale: 2 }).notNull(),
+  taxa: decimal('taxa', { precision: 10, scale: 2 }),
+  pixCopiaCola: text('pix_copia_cola'),
+  expiraEm: timestamp('expira_em', { withTimezone: true }),
+  pagoEm: timestamp('pago_em', { withTimezone: true }),
+  criadoEm: timestamp('criado_em', { withTimezone: true }).defaultNow().notNull(),
+  atualizadoEm: timestamp('atualizado_em', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const cobrancaOnlineItens = pgTable('cobranca_online_itens', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  cobrancaId: uuid('cobranca_id').references(() => cobrancasOnline.id, { onDelete: 'cascade' }).notNull(),
+  inscricaoId: uuid('inscricao_id').references(() => inscricoes.id, { onDelete: 'set null' }),
+  usuarioId: uuid('usuario_id').references(() => usuarios.id, { onDelete: 'set null' }),
+  atletaNome: text('atleta_nome').notNull(),
+  valor: decimal('valor', { precision: 10, scale: 2 }).notNull(),
+  // dinheiro recebido que nao quitou inscricao: ja estava paga, ou a inscricao saiu / trocou de atleta
+  problema: text('problema').$type<'DUPLICADO' | 'SEM_INSCRICAO'>(),
+});
 
 export const torneioAtletaPrefs = pgTable(
   'torneio_atleta_prefs',

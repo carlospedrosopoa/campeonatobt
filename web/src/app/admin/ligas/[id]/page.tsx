@@ -29,6 +29,7 @@ type Etapa = {
   status: string;
   oculto: boolean;
   sede: string | null;
+  cobrancaPor: "ARENA" | "PLAY";
   repasseFeitoEm: string | null;
   repasseValor: number;
   repasseObs: string | null;

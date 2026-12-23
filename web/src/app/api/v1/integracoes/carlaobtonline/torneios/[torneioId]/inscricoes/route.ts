@@ -28,6 +28,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const torneio = await torneioDaArena(torneioId, pointId);
   if (!torneio) return respostaJson({ error: "Torneio não encontrado para esta arena" }, 404);
 
+  // o atleta ja paga online ao Play Na Quadra: a comanda da arena cobraria de novo
+  if (torneio.cobrancaPor === "PLAY") {
+    return respostaJson({ error: "As inscrições deste torneio são cobradas online pelo Play Na Quadra. Não gere comandas." }, 409);
+  }
+
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const inscricaoIds = inscricaoIdsParam
     .split(",")

@@ -93,6 +93,7 @@ export async function GET(
       pixChave: torneios.pixChave,
       pixNome: torneios.pixNome,
       pixCidade: torneios.pixCidade,
+      cobrancaPor: torneios.cobrancaPor,
       categoriaNome: categorias.nome,
       categoriaValorInscricao: categorias.valorInscricao,
       pago: inscricaoPagamentos.pago,
@@ -113,6 +114,10 @@ export async function GET(
 
   const data = row[0];
   if (!data) return NextResponse.json({ error: "Inscrição não encontrada" }, { status: 404 });
+
+  if (data.cobrancaPor === "PLAY") {
+    return NextResponse.json({ error: "O pagamento deste torneio é online: atualize a página para gerar o Pix" }, { status: 400 });
+  }
 
   const pixChave = (data.pixChave || "").trim();
   const pixNome = (data.pixNome || "").trim();
