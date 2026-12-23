@@ -36,7 +36,8 @@ export async function GET(
       return NextResponse.json({ error: "Categoria não encontrada" }, { status: 404 });
     }
 
-    const lista = await inscricoesService.listarPorCategoria(categoriaId);
+    // recusadas e vagas perdidas por falta de pagamento nao aparecem
+    const lista = (await inscricoesService.listarPorCategoria(categoriaId)).filter((i) => i.status !== "RECUSADA");
     return NextResponse.json(lista, { headers: { "Cache-Control": "no-store", Vary: "Authorization" } });
   } catch (error) {
     console.error("Erro ao obter inscritos:", error);

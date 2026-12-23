@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { processarVagas } from "@/services/vagas-rotina.service";
 import { requireTournamentAdminBySlug } from "@/lib/torneio-admin-auth";
 import { torneiosService } from "@/services/torneios.service";
 import { categoriasService } from "@/services/categorias.service";
@@ -30,6 +31,7 @@ export async function DELETE(
     }
     if (!del) return NextResponse.json({ error: "InscriÃ§Ã£o nÃ£o encontrada" }, { status: 404 });
 
+    after(() => processarVagas(categoriaId));
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Erro ao excluir inscriÃ§Ã£o:", error);
@@ -121,6 +123,7 @@ export async function PATCH(
           : null,
     });
 
+    after(() => processarVagas(categoriaId));
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   } catch (error: any) {
     const msg = typeof error?.message === "string" ? error.message : "Erro interno do servidor";

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth-request";
 import { db } from "@/db";
 import { categorias, esportes, inscricoes, partidas, torneios } from "@/db/schema";
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { categoriaConfigService, tipoParticipacaoEhDupla, tipoParticipacaoEhIndividual } from "@/services/categoria-config.service";
 
 export async function GET(request: NextRequest) {
@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
       torneioValorInscricaoAdicional: torneios.valorInscricaoAdicional,
       torneioCamisetaOpcoes: torneios.camisetaOpcoes,
       torneioCapitaesGerenciamJogos: torneios.capitaesGerenciamJogos,
+      torneioVagaPrazoHoras: torneios.vagaPrazoHoras,
       esporteNome: esportes.nome,
       categoriaId: categorias.id,
       categoriaNome: categorias.nome,
@@ -35,14 +36,24 @@ export async function GET(request: NextRequest) {
       categoriaVagasMaximas: categorias.vagasMaximas,
       categoriaDataHorario: categorias.dataHorario,
       categoriaPartidasGeradas: sql<number>`count(distinct ${partidas.id})`.as("categoria_partidas_geradas"),
-      categoriaInscritos: sql<number>`count(distinct ${inscricoes.id})`.as("categoria_inscritos"),
+      categoriaInscritos: sql<number>`count(distinct ${inscricoes.id}) filter (where ${inscricoes.status} in ('APROVADA', 'PENDENTE'))`.as("categoria_inscritos"),
+      categoriaNaFila: sql<number>`count(distinct ${inscricoes.id}) filter (where ${inscricoes.status} = 'FILA_ESPERA')`.as("categoria_na_fila"),
     })
     .from(torneios)
     .leftJoin(esportes, eq(torneios.esporteId, esportes.id))
     .leftJoin(categorias, eq(categorias.torneioId, torneios.id))
     .leftJoin(partidas, eq(partidas.categoriaId, categorias.id))
     .leftJoin(inscricoes, eq(inscricoes.categoriaId, categorias.id))
-    .where(inArray(torneios.status, ["ABERTO", "EM_ANDAMENTO"]))
+    .where(
+      and(
+        inArray(torneios.status, ["ABERTO", "EM_ANDAMENTO"]),
+        // torneio oculto so aparece para quem ja esta inscrito
+        or(
+          eq(torneios.oculto, false),
+          sql`exists (select 1 from inscricoes i join equipe_integrantes e on e.equipe_id = i.equipe_id where i.torneio_id = ${torneios.id} and e.usuario_id = ${auth.user.id})`
+        )
+      )
+    )
     .groupBy(torneios.id, esportes.nome, categorias.id)
     .orderBy(desc(torneios.criadoEm));
 
@@ -98,6 +109,7 @@ export async function GET(request: NextRequest) {
         valorInscricaoAdicional: r.torneioValorInscricaoAdicional ?? null,
         camisetaOpcoes: (r.torneioCamisetaOpcoes as string[] | null) ?? null,
         capitaesGerenciamJogos: Boolean(r.torneioCapitaesGerenciamJogos),
+        vagaPrazoHoras: r.torneioVagaPrazoHoras,
         esporteNome: r.esporteNome ?? null,
         categorias: [],
       } as any);
@@ -114,6 +126,7 @@ export async function GET(request: NextRequest) {
         vagasMaximas: r.categoriaVagasMaximas ?? null,
         dataHorario: r.categoriaDataHorario ? (r.categoriaDataHorario as any) : null,
         inscritos: Number(r.categoriaInscritos || 0),
+        naFila: Number(r.categoriaNaFila || 0),
         inscricoesAbertas: Number(r.categoriaPartidasGeradas || 0) === 0,
       });
     }

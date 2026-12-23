@@ -1,5 +1,6 @@
 "use client";
 
+import { SituacaoVaga, ordenarPorVaga } from "@/components/admin/inscricoes-vaga";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
@@ -38,6 +39,9 @@ type Inscricao = {
   id: string;
   status: string;
   dataInscricao: string;
+  vagaPrazo?: string | null;
+  vagaPerdidaEm?: string | null;
+  filaEm?: string | null;
   equipe: {
     id: string;
     nome: string | null;
@@ -117,6 +121,9 @@ export default function AdminCategoriaInscricoesPage() {
   const [gerandoCardDivulgacao, setGerandoCardDivulgacao] = useState(false);
   const [gerandoInfografico, setGerandoInfografico] = useState(false);
   const [excluindoId, setExcluindoId] = useState<string | null>(null);
+  // horas para pagar e garantir a vaga; nulo = torneio sem prazo
+  const [vagaPrazoHoras, setVagaPrazoHoras] = useState<number | null>(null);
+  const [mudandoVaga, setMudandoVaga] = useState<string | null>(null);
   const [pagando, setPagando] = useState<Record<string, boolean>>({});
 
   const [buscaAtletaA, setBuscaAtletaA] = useState("");
@@ -210,10 +217,13 @@ export default function AdminCategoriaInscricoesPage() {
         fetch(`/api/v1/torneios/${slug}/categorias/${categoriaId}/config`, { cache: "no-store" }),
       ]);
 
+      let usaPrazo = false;
       if (resTorneio.ok) {
         const t = (await resTorneio.json().catch(() => null)) as any;
         if (t?.nome) setTorneioNome(String(t.nome));
         setTorneioSuperCampeonato(Boolean(t?.superCampeonato));
+        usaPrazo = t?.cobrancaPor === "PLAY" && Boolean(t?.vagaPrazoHoras);
+        setVagaPrazoHoras(usaPrazo ? Number(t.vagaPrazoHoras) : null);
         setTorneioSuperFormato(t?.superCampeonatoFormato === "1_SET" ? "1_SET" : "2_SET_SUPER_TIE");
         setTorneioCamisetaOpcoes(Array.isArray(t?.camisetaOpcoes) ? t.camisetaOpcoes.map((item: unknown) => String(item)) : []);
         setTorneioLayoutCards((t?.layoutCards as string | null | undefined) ?? null);
@@ -252,7 +262,7 @@ export default function AdminCategoriaInscricoesPage() {
       }
 
       const lista = (await resIns.json()) as Inscricao[];
-      setInscricoes(lista);
+      setInscricoes(usaPrazo ? ordenarPorVaga(lista) : lista);
     } catch (e: any) {
       setErro(e?.message || "Erro inesperado");
     } finally {
@@ -764,6 +774,32 @@ export default function AdminCategoriaInscricoesPage() {
     }
   }
 
+  const fila = inscricoes.filter((i) => i.status === "FILA_ESPERA");
+  const ocupadas = inscricoes.filter((i) => i.status === "APROVADA" || i.status === "PENDENTE").length;
+
+  async function mudarVaga(i: Inscricao, acao: string) {
+    try {
+      setErro(null);
+      setMudandoVaga(i.id);
+      const res = await fetch(`/api/v1/torneios/${slug}/inscricoes/${i.id}/vaga`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ acao }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(d?.error || "Não foi possível mudar a vaga");
+      await carregar();
+    } catch (e: any) {
+      setErro(e.message);
+    } finally {
+      setMudandoVaga(null);
+    }
+  }
+
+  const situacaoVaga = (i: Inscricao) => (
+    <SituacaoVaga inscricao={i} posicao={fila.indexOf(i) + 1} ocupado={mudandoVaga !== null} onAcao={(acao) => void mudarVaga(i, acao)} />
+  );
+
   async function setAtletaPago(params: { inscricaoId: string; atletaId: string; pago: boolean }) {
     const key = `${params.inscricaoId}:${params.atletaId}`;
     try {
@@ -792,6 +828,8 @@ export default function AdminCategoriaInscricoesPage() {
           };
         })
       );
+      // marcar como pago garante a vaga
+      if (vagaPrazoHoras) await carregar();
     } catch (e: any) {
       setErro(e?.message || "Erro ao atualizar pagamento");
     } finally {
@@ -871,8 +909,10 @@ export default function AdminCategoriaInscricoesPage() {
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-xs text-slate-500 uppercase tracking-wider">Inscrições</div>
-              <div className="text-2xl font-bold text-slate-900">{total}</div>
+              <div className="text-xs text-slate-500 uppercase tracking-wider">{vagaPrazoHoras ? "Vagas ocupadas" : "Inscrições"}</div>
+              <div className="text-2xl font-bold text-slate-900">
+                {vagaPrazoHoras ? `${ocupadas}${categoria?.vagasMaximas ? ` de ${categoria.vagasMaximas}` : ""}` : total}
+              </div>
             </div>
             <div className="h-10 w-10 rounded-lg bg-orange-50 flex items-center justify-center">
               <Users className="h-5 w-5 text-orange-600" />
@@ -880,12 +920,12 @@ export default function AdminCategoriaInscricoesPage() {
           </div>
         </div>
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
-          <div className="text-xs text-slate-500 uppercase tracking-wider">Pendentes</div>
+          <div className="text-xs text-slate-500 uppercase tracking-wider">{vagaPrazoHoras ? "Esperando pagamento" : "Pendentes"}</div>
           <div className="text-2xl font-bold text-slate-900">{inscricoes.filter((i) => i.status === "PENDENTE").length}</div>
         </div>
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
-          <div className="text-xs text-slate-500 uppercase tracking-wider">Aprovadas</div>
-          <div className="text-2xl font-bold text-slate-900">{inscricoes.filter((i) => i.status === "APROVADA").length}</div>
+          <div className="text-xs text-slate-500 uppercase tracking-wider">{vagaPrazoHoras ? "Lista de espera" : "Aprovadas"}</div>
+          <div className="text-2xl font-bold text-slate-900">{vagaPrazoHoras ? fila.length : inscricoes.filter((i) => i.status === "APROVADA").length}</div>
         </div>
       </div>
 
@@ -935,10 +975,10 @@ export default function AdminCategoriaInscricoesPage() {
                 onChange={(e) => setForm((p) => ({ ...p, status: e.target.value as any }))}
                 className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-300 bg-white"
               >
-                <option value="APROVADA">APROVADA</option>
-                <option value="PENDENTE">PENDENTE</option>
-                <option value="RECUSADA">RECUSADA</option>
-                <option value="FILA_ESPERA">FILA_ESPERA</option>
+                <option value="APROVADA">{vagaPrazoHoras ? "Vaga garantida, mesmo sem pagar" : "APROVADA"}</option>
+                <option value="PENDENTE">{vagaPrazoHoras ? `Vaga reservada (${vagaPrazoHoras} h para pagar)` : "PENDENTE"}</option>
+                <option value="RECUSADA">{vagaPrazoHoras ? "Recusada" : "RECUSADA"}</option>
+                <option value="FILA_ESPERA">{vagaPrazoHoras ? "Lista de espera" : "FILA_ESPERA"}</option>
               </select>
             </div>
 
@@ -1361,9 +1401,13 @@ export default function AdminCategoriaInscricoesPage() {
                       })}
                     </div>
                   ) : null}
+                  {vagaPrazoHoras ? (
+                    <div className="mt-2">{situacaoVaga(i)}</div>
+                  ) : (
                   <div className="mt-2 inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold uppercase text-slate-700">
                     {i.status}
                   </div>
+                  )}
                 </div>
               </div>
 
@@ -1514,7 +1558,11 @@ export default function AdminCategoriaInscricoesPage() {
                     </div>
                   </td>
                   <td className="py-4 pr-4">
-                    <span className="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold uppercase bg-slate-100 text-slate-700">{i.status}</span>
+                    {vagaPrazoHoras ? (
+                      situacaoVaga(i)
+                    ) : (
+                      <span className="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold uppercase bg-slate-100 text-slate-700">{i.status}</span>
+                    )}
                   </td>
                   <td className="py-4 pr-4">
                     <div className="flex flex-col gap-1.5">

@@ -186,6 +186,7 @@ export class TorneiosService {
         pixCidade: torneios.pixCidade,
         cobrancaPor: torneios.cobrancaPor,
         cobrancaFormas: torneios.cobrancaFormas,
+        vagaPrazoHoras: torneios.vagaPrazoHoras,
         camisetaOpcoes: torneios.camisetaOpcoes,
         esporteNome: esportes.nome,
       })
@@ -249,6 +250,7 @@ export class TorneiosService {
         pixCidade: torneios.pixCidade,
         cobrancaPor: torneios.cobrancaPor,
         cobrancaFormas: torneios.cobrancaFormas,
+        vagaPrazoHoras: torneios.vagaPrazoHoras,
         camisetaOpcoes: torneios.camisetaOpcoes,
         esporteNome: esportes.nome,
       })
@@ -306,6 +308,7 @@ export class TorneiosService {
         pixCidade: torneios.pixCidade,
         cobrancaPor: torneios.cobrancaPor,
         cobrancaFormas: torneios.cobrancaFormas,
+        vagaPrazoHoras: torneios.vagaPrazoHoras,
         camisetaOpcoes: torneios.camisetaOpcoes,
         esporteNome: esportes.nome,
       })
@@ -361,6 +364,7 @@ export class TorneiosService {
       pixCidade: torneios.pixCidade,
         cobrancaPor: torneios.cobrancaPor,
         cobrancaFormas: torneios.cobrancaFormas,
+        vagaPrazoHoras: torneios.vagaPrazoHoras,
       camisetaOpcoes: torneios.camisetaOpcoes,
       pointIdSede: torneios.pointIdSede,
       organizadorId: torneios.organizadorId,
@@ -516,6 +520,7 @@ export class TorneiosService {
           pixCidade: origem.pixCidade,
           cobrancaPor: origem.cobrancaPor,
           cobrancaFormas: origem.cobrancaFormas,
+          vagaPrazoHoras: origem.vagaPrazoHoras,
           camisetaOpcoes: origem.camisetaOpcoes,
           pointIdSede: ajustes?.pointIdSede ?? origem.pointIdSede,
           esporteId: origem.esporteId,

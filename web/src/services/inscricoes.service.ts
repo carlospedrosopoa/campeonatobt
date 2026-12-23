@@ -1,9 +1,10 @@
 import { db } from "@/db";
 import { categorias, equipeIntegrantes, equipes, grupoEquipes, grupos, inscricaoPagamentos, inscricoes, partidas, placarSubmissoes, torneioAtletaPrefs, torneios, usuarios } from "@/db/schema";
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { categoriaConfigService, tipoParticipacaoEhDupla, tipoParticipacaoEhIndividual } from "@/services/categoria-config.service";
 import { getPlayAdminToken } from "@/services/playnaquadra-admin-token";
 import { ehEmailAvulso } from "@/lib/atleta-avulso";
+import { camposDaVaga, regraDaCategoria, situacaoDaNovaInscricao, travarVagas } from "@/services/vagas.service";
 import { playAtualizarGeneroAtleta, playBuscarAtletas, playGetAtletaById } from "@/services/playnaquadra-client";
 
 function cleanBaseUrl(raw: string) {
@@ -121,6 +122,8 @@ export type CriarInscricaoDTO = {
   atletaA: AtletaInscricaoDTO;
   atletaB?: AtletaInscricaoDTO | null;
   status?: "PENDENTE" | "APROVADA" | "RECUSADA" | "FILA_ESPERA";
+  /** inscricao feita pelo atleta: no torneio com prazo para pagar, reserva a vaga ou entra na lista de espera (ignora `status`) */
+  peloAtleta?: boolean;
 };
 
 export type AtualizarInscricaoDTO = {
@@ -605,6 +608,9 @@ export class InscricoesService {
         inscricaoId: inscricoes.id,
         status: inscricoes.status,
         dataInscricao: inscricoes.dataInscricao,
+        vagaPrazo: inscricoes.vagaPrazo,
+        vagaPerdidaEm: inscricoes.vagaPerdidaEm,
+        filaEm: inscricoes.filaEm,
         torneioId: inscricoes.torneioId,
         categoriaId: inscricoes.categoriaId,
         equipeId: equipes.id,
@@ -686,6 +692,9 @@ export class InscricoesService {
       id: string;
       status: string;
       dataInscricao: Date;
+      vagaPrazo: Date | null;
+      vagaPerdidaEm: Date | null;
+      filaEm: Date | null;
       equipe: {
         id: string;
         nome: string | null;
@@ -718,6 +727,9 @@ export class InscricoesService {
           id: r.inscricaoId,
           status: r.status,
           dataInscricao: r.dataInscricao,
+          vagaPrazo: r.vagaPrazo,
+          vagaPerdidaEm: r.vagaPerdidaEm,
+          filaEm: r.filaEm,
           equipe: {
             id: r.equipeId,
             nome: r.equipeNome,
@@ -874,18 +886,24 @@ export class InscricoesService {
     if (atletaBId && atletaAId === atletaBId) throw new Error("Atletas precisam ser diferentes");
     const capitaoUsuarioId = dados.capitaoPosicao === "B" && atletaBId ? atletaBId : atletaAId;
 
-    const conflito = await db
-      .select({ inscricaoId: inscricoes.id })
-      .from(inscricoes)
-      .innerJoin(equipeIntegrantes, eq(equipeIntegrantes.equipeId, inscricoes.equipeId))
-      .where(and(eq(inscricoes.categoriaId, dados.categoriaId), inArray(equipeIntegrantes.usuarioId, [atletaAId, ...(atletaBId ? [atletaBId] : [])])))
-      .limit(1);
-
-    if (conflito.length > 0) {
+    const integranteIds = [atletaAId, ...(atletaBId ? [atletaBId] : [])];
+    const daDuplaNaCategoria = (executor: Pick<typeof db, "select">, perdidas: boolean) =>
+      executor
+        .select({ inscricaoId: inscricoes.id })
+        .from(inscricoes)
+        .innerJoin(equipeIntegrantes, eq(equipeIntegrantes.equipeId, inscricoes.equipeId))
+        .where(
+          and(
+            eq(inscricoes.categoriaId, dados.categoriaId),
+            inArray(equipeIntegrantes.usuarioId, integranteIds),
+            // quem perdeu a vaga por falta de pagamento pode se inscrever de novo
+            perdidas ? isNotNull(inscricoes.vagaPerdidaEm) : isNull(inscricoes.vagaPerdidaEm)
+          )
+        );
+    if ((await daDuplaNaCategoria(db, false).limit(1)).length > 0) {
       throw new Error("Um dos atletas já está inscrito nesta categoria");
     }
 
-    const integranteIds = [atletaAId, ...(atletaBId ? [atletaBId] : [])];
     const equipeId = await this.criarEquipeComIntegrantes(dados.torneioId, dados.equipeNome?.trim(), integranteIds);
     await db.update(equipes).set({ capitaoUsuarioId }).where(eq(equipes.id, equipeId));
 
@@ -909,7 +927,7 @@ export class InscricoesService {
       })
       .from(inscricaoPagamentos)
       .innerJoin(inscricoes, eq(inscricaoPagamentos.inscricaoId, inscricoes.id))
-      .where(and(eq(inscricoes.torneioId, dados.torneioId), inArray(inscricaoPagamentos.usuarioId, integranteIds)))
+      .where(and(eq(inscricoes.torneioId, dados.torneioId), isNull(inscricoes.vagaPerdidaEm), inArray(inscricaoPagamentos.usuarioId, integranteIds)))
       .groupBy(inscricaoPagamentos.usuarioId);
 
     const prevMap = new Map<string, number>(pagamentosPrevios.map((p) => [p.usuarioId, Number(p.total || 0)]));
@@ -923,27 +941,40 @@ export class InscricoesService {
       return valorAdicional ?? valorCategoria ?? null;
     };
 
-    const [novaInscricao] = await db
-      .insert(inscricoes)
-      .values({
-        torneioId: dados.torneioId,
-        categoriaId: dados.categoriaId,
-        equipeId,
-        status: dados.status ?? "APROVADA",
-      })
-      .returning();
-
-    await db
-      .insert(inscricaoPagamentos)
-      .values(
-        integranteIds.map((usuarioId) => ({
-          inscricaoId: novaInscricao.id,
-          usuarioId,
-          pago: false,
-          valorDevido: valorPara(usuarioId),
-        }))
-      )
-      .onConflictDoNothing();
+    const novaInscricao = await db.transaction(async (tx) => {
+      const regra = await regraDaCategoria(dados.categoriaId, tx);
+      let status = dados.status ?? "APROVADA";
+      if (regra) {
+        await travarVagas(tx, dados.categoriaId);
+        if ((await daDuplaNaCategoria(tx, false).limit(1)).length > 0) throw new Error("Um dos atletas já está inscrito nesta categoria");
+        const perdidas = await daDuplaNaCategoria(tx, true);
+        if (perdidas.length > 0) await tx.delete(inscricoes).where(inArray(inscricoes.id, perdidas.map((p) => p.inscricaoId)));
+        if (dados.peloAtleta) {
+          status = await situacaoDaNovaInscricao(tx, regra, integranteIds.reduce((s, id) => s + Number(valorPara(id) ?? 0), 0));
+        }
+      }
+      const [nova] = await tx
+        .insert(inscricoes)
+        .values({
+          torneioId: dados.torneioId,
+          categoriaId: dados.categoriaId,
+          equipeId,
+          ...(regra ? camposDaVaga(status, regra) : { status }),
+        })
+        .returning();
+      await tx
+        .insert(inscricaoPagamentos)
+        .values(
+          integranteIds.map((usuarioId) => ({
+            inscricaoId: nova.id,
+            usuarioId,
+            pago: false,
+            valorDevido: valorPara(usuarioId),
+          }))
+        )
+        .onConflictDoNothing();
+      return nova;
+    });
 
     await this.salvarPreferenciaCamiseta(dados.torneioId, atletaAId, camisetaAtletaA);
     if (atletaBId) {
@@ -1001,6 +1032,7 @@ export class InscricoesService {
         torneioId: inscricoes.torneioId,
         categoriaId: inscricoes.categoriaId,
         equipeId: inscricoes.equipeId,
+        status: inscricoes.status,
       })
       .from(inscricoes)
       .where(eq(inscricoes.id, inscricaoId))
@@ -1090,6 +1122,7 @@ export class InscricoesService {
         and(
           eq(inscricoes.categoriaId, dados.categoriaId),
           sql`${inscricoes.id} <> ${inscricaoId}`,
+          isNull(inscricoes.vagaPerdidaEm),
           inArray(equipeIntegrantes.usuarioId, integranteIds)
         )
       )
@@ -1161,8 +1194,14 @@ export class InscricoesService {
         );
     }
 
-    if (dados.status) {
-      await db.update(inscricoes).set({ status: dados.status }).where(eq(inscricoes.id, inscricaoId));
+    // sem mudar a situacao, o prazo e o lugar na fila continuam os mesmos
+    if (dados.status && dados.status !== ins.status) {
+      const status = dados.status;
+      await db.transaction(async (tx) => {
+        await travarVagas(tx, ins.categoriaId);
+        const regra = await regraDaCategoria(ins.categoriaId, tx);
+        await tx.update(inscricoes).set(camposDaVaga(status, regra)).where(eq(inscricoes.id, inscricaoId));
+      });
     }
 
     await db

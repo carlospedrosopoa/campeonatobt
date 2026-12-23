@@ -33,7 +33,7 @@ export async function PUT(
     const negadoCriador = negarCriadorSmart(acesso);
     if (negadoCriador) return negadoCriador;
     // quem cobra as inscricoes so muda em /cobranca/config, com as travas de la
-    const { cobrancaPor: _por, cobrancaFormas: _formas, ...body } = await request.json();
+    const { cobrancaPor: _por, cobrancaFormas: _formas, vagaPrazoHoras: _prazo, ...body } = await request.json();
 
     const atualizado = await torneiosService.atualizarPorSlug(slug, body);
     if (!atualizado) {

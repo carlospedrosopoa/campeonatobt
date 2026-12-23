@@ -38,7 +38,9 @@ export async function GET(
     const { torneio } = acesso;
 
     const { searchParams } = new URL(request.url);
-    const statuses = parseStatuses(searchParams.get("status"));
+    // no torneio com prazo para pagar, quem espera vaga ainda nao deve nada
+    const pedidos = searchParams.get("status") || (torneio.vagaPrazoHoras ? "APROVADA,PENDENTE" : null);
+    const statuses = parseStatuses(pedidos);
 
     const rows = await db
       .select({
