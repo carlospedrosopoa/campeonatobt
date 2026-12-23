@@ -77,6 +77,8 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
       const d = await res.json().catch(() => null);
       if (!res.ok) throw new Error(d?.error || "Falha ao salvar");
       await carregar();
+      // os links de pagamento da lista dependem de quem cobra
+      avisar.current();
     } catch (e: any) {
       setErro(e.message);
     } finally {

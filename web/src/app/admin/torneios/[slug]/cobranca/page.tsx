@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { ArrowLeft, DollarSign, RefreshCw } from "lucide-react";
 import { CobrancaOnline } from "@/components/admin/torneios/cobranca-online";
+import { LinkPagamento } from "@/components/admin/torneios/link-pagamento";
 
 type CobrancaItem = {
   inscricaoId: string;
@@ -24,6 +25,8 @@ type CobrancaAtleta = {
   telefone: string | null;
   total: string;
   totalPendente: string;
+  /** cobranca online: link para o atleta pagar sem login */
+  link: { caminho: string; valor: number } | null;
   itens: CobrancaItem[];
 };
 
@@ -540,6 +543,9 @@ export default function AdminCobrancaInscricoesPage() {
                       >
                         {salvandoChave === bulkKey ? "Salvando..." : "Marcar pendências como pagas"}
                       </button>
+                      {atleta.link && (
+                        <LinkPagamento {...atleta.link} nome={atleta.nome} telefone={atleta.telefone} torneio={data.torneio.nome} />
+                      )}
                     </div>
                   </div>
                 </div>
