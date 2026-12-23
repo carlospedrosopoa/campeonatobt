@@ -79,7 +79,7 @@ export async function criarPagamentoHub(p: {
   pedido: string;
   valorCentavos: number;
   descricao: string;
-  cliente: { nome: string; email: string; cpf: string };
+  cliente: { nome: string; email: string; cpf: string | null };
   ip: string | null;
   cartao?: { token: string; bandeira: string };
 }): Promise<SituacaoHub & { pixCopiaCola: string | null; pixExpiraEm: string | null }> {
@@ -101,7 +101,7 @@ export async function criarPagamentoHub(p: {
         amount: p.valorCentavos,
         customer_email: p.cliente.email,
         customer_name: p.cliente.nome,
-        customer_tax_id: p.cliente.cpf,
+        ...(p.cliente.cpf ? { customer_tax_id: p.cliente.cpf } : {}),
         payment_method: p.cartao ? "CREDIT_CARD" : "PIX",
         // cartao sempre a vista
         ...(p.cartao ? { card_token: p.cartao.token, payment_method_id: p.cartao.bandeira, installments: 1 } : {}),

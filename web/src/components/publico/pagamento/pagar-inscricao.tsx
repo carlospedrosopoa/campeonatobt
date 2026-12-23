@@ -117,7 +117,7 @@ function Formulario({ url, dados, itens, onCobranca, recarregar }: { url: string
     e.preventDefault();
     if (enviando) return;
     setErro(null);
-    if (cpf.replace(/\D/g, "").length !== 11) return setErro("Informe o CPF completo.");
+    if (metodo === "CARTAO" && cpf.replace(/\D/g, "").length !== 11) return setErro("Informe o CPF completo.");
     setEnviando(true);
     try {
       const dadosCartao = metodo === "CARTAO" ? await cartao.current?.gerar(cpf) : undefined;
@@ -126,7 +126,7 @@ function Formulario({ url, dados, itens, onCobranca, recarregar }: { url: string
         res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ metodo, cpf, email: email || undefined, cartao: dadosCartao, itens: escolhidos.map((i) => ({ inscricaoId: i.inscricaoId, usuarioId: i.usuarioId })) }),
+          body: JSON.stringify({ metodo, cpf: metodo === "CARTAO" ? cpf : undefined, email: email || undefined, cartao: dadosCartao, itens: escolhidos.map((i) => ({ inscricaoId: i.inscricaoId, usuarioId: i.usuarioId })) }),
         });
       } catch {
         throw new Error(metodo === "CARTAO" ? "A conexão caiu durante o pagamento. Recarregue a página e confira antes de tentar de novo." : "Sem conexão. Tente de novo.");
@@ -191,10 +191,12 @@ function Formulario({ url, dados, itens, onCobranca, recarregar }: { url: string
 
       {metodo === "CARTAO" && dados.chavePublica && <Cartao ref={cartao} chave={dados.chavePublica} />}
 
-      <label className="block">
-        <span className="mb-1 block text-sm font-semibold text-slate-700">{metodo === "CARTAO" ? "CPF do titular do cartão" : "CPF de quem vai pagar"}</span>
-        <input className={campo} inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" value={cpf} onChange={(e) => setCpf(mascaraCpf(e.target.value))} disabled={enviando} />
-      </label>
+      {metodo === "CARTAO" && (
+        <label className="block">
+          <span className="mb-1 block text-sm font-semibold text-slate-700">CPF do titular do cartão</span>
+          <input className={campo} inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" value={cpf} onChange={(e) => setCpf(mascaraCpf(e.target.value))} disabled={enviando} />
+        </label>
+      )}
       {dados.precisaEmail && (
         <label className="block">
           <span className="mb-1 block text-sm font-semibold text-slate-700">E-mail para o comprovante</span>
