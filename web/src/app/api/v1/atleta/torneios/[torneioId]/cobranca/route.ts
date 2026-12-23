@@ -30,7 +30,8 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       cpf: body?.cpf,
       email: body?.email,
       cartao: body?.cartao,
-      ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip"),
+      // o app chega pelo servidor dele: o IP seria o mesmo para todos e o limite de tentativas do hub travaria os outros atletas
+      ip: null,
     });
     return NextResponse.json(cobranca, { status: 201, ...semCache });
   } catch (e) {
