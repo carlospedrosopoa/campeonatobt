@@ -3,6 +3,7 @@ import { db } from "@/db";
 import {
   categorias,
   equipeIntegrantes,
+  cobrancasOnline,
   inscricaoPagamentos,
   inscricoes,
   ligaEtapas,
@@ -208,6 +209,7 @@ export async function detalharLiga(id: string) {
           status: torneios.status,
           oculto: torneios.oculto,
           sede: torneios.pointIdSede,
+          cobrancaPor: torneios.cobrancaPor,
           repasseFeitoEm: ligaEtapas.repasseFeitoEm,
           repasseValor: ligaEtapas.repasseValor,
           repasseObs: ligaEtapas.repasseObs,
@@ -267,7 +269,7 @@ export async function detalharLiga(id: string) {
                 e.dataInicio
               ),
           repasseValor: Number(e.repasseValor ?? 0),
-          financeiro: financeiro.get(e.torneioId) ?? { inscricoes: 0, pagas: 0, recebido: 0, aReceber: 0 },
+          financeiro: financeiro.get(e.torneioId) ?? { inscricoes: 0, pagas: 0, recebido: 0, aReceber: 0, taxa: 0 },
           categorias: cats
             .filter((c) => c.torneioId === e.torneioId)
             .map((c) => ({
@@ -286,7 +288,7 @@ export async function detalharLiga(id: string) {
  * quantas, quantas pagas, valor recebido e a receber. Sem linha de pagamento vale o valor da categoria.
  */
 async function financeiroEtapas(torneioIds: string[]) {
-  const mapa = new Map<string, { inscricoes: number; pagas: number; recebido: number; aReceber: number }>();
+  const mapa = new Map<string, { inscricoes: number; pagas: number; recebido: number; aReceber: number; taxa: number }>();
   if (!torneioIds.length) return mapa;
   const pago = sql`coalesce(${inscricaoPagamentos.pago}, false)`;
   const valor = sql`coalesce(${inscricaoPagamentos.valorDevido}, ${categorias.valorInscricao}, 0)`;
@@ -307,13 +309,20 @@ async function financeiroEtapas(torneioIds: string[]) {
     )
     .where(and(inArray(inscricoes.torneioId, torneioIds), inArray(inscricoes.status, ["APROVADA", "PENDENTE"])))
     .groupBy(inscricoes.torneioId);
+  // taxa do Mercado Pago nos pagamentos online (devolvidos ficam fora)
+  const taxas = await db
+    .select({ torneioId: cobrancasOnline.torneioId, taxa: sql<string>`coalesce(sum(${cobrancasOnline.taxa}), 0)` })
+    .from(cobrancasOnline)
+    .where(and(inArray(cobrancasOnline.torneioId, torneioIds), eq(cobrancasOnline.status, "PAGA")))
+    .groupBy(cobrancasOnline.torneioId);
   for (const l of linhas) {
-    mapa.set(l.torneioId, { inscricoes: l.inscricoes, pagas: l.pagas, recebido: Number(l.recebido), aReceber: Number(l.aReceber) });
+    const taxa = Number(taxas.find((t) => t.torneioId === l.torneioId)?.taxa ?? 0);
+    mapa.set(l.torneioId, { taxa, inscricoes: l.inscricoes, pagas: l.pagas, recebido: Number(l.recebido), aReceber: Number(l.aReceber) });
   }
   return mapa;
 }
 
-/** Marca (data e total repassado) ou desfaz (data vazia) o repasse da etapa a arena sede. */
+/** Marca (data e total repassado) ou desfaz (data vazia) o repasse da etapa: a arena, ou dela para o Play Na Quadra quando a arena cobra. */
 export async function registrarRepasse(ligaId: string, etapaId: string, feitoEm: unknown, valor: unknown, obs: unknown) {
   await garantirEtapa(ligaId, etapaId);
   const data = String(feitoEm ?? "").trim();

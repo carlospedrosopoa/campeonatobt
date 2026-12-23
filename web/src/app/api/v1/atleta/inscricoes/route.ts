@@ -38,6 +38,7 @@ export async function GET(request: NextRequest) {
       torneioPixChave: torneios.pixChave,
       torneioPixNome: torneios.pixNome,
       torneioPixCidade: torneios.pixCidade,
+      torneioCobrancaPor: torneios.cobrancaPor,
       torneioCamisetaOpcoes: torneios.camisetaOpcoes,
       minhaCamisetaOpcao: torneioAtletaPrefs.camisetaOpcao,
       categoriaId: categorias.id,
@@ -85,6 +86,7 @@ export async function GET(request: NextRequest) {
       categoriaConcluida: boolean;
       categoriaComInscricoesEncerradas: boolean;
       torneioPix: { chave: string | null; nome: string | null; cidade: string | null };
+      cobrancaPor: "ARENA" | "PLAY";
       meuPagamento: { pago: boolean; status: string; valorDevido: string | null };
       medalha: "OURO" | "PRATA" | null;
       equipe: { id: string; nome: string | null; atletas: { id: string; nome: string; email: string; telefone: string | null; fotoUrl: string | null }[] };
@@ -105,7 +107,12 @@ export async function GET(request: NextRequest) {
         categoria: { id: r.categoriaId, nome: r.categoriaNome, slug: r.categoriaSlug, valorInscricao: r.categoriaValorInscricao ?? null },
         categoriaConcluida: false,
         categoriaComInscricoesEncerradas: false,
-        torneioPix: { chave: r.torneioPixChave ?? null, nome: r.torneioPixNome ?? null, cidade: r.torneioPixCidade ?? null },
+        // cobranca online: a chave Pix fixa do torneio nao vale
+        torneioPix:
+          r.torneioCobrancaPor === "PLAY"
+            ? { chave: null, nome: null, cidade: null }
+            : { chave: r.torneioPixChave ?? null, nome: r.torneioPixNome ?? null, cidade: r.torneioPixCidade ?? null },
+        cobrancaPor: r.torneioCobrancaPor,
         meuPagamento: {
           pago: Boolean(r.meuPago) || r.meuPagamentoStatus === "PAGO",
           status: r.meuPagamentoStatus ?? (Boolean(r.meuPago) ? "PAGO" : "PENDENTE"),

@@ -9,7 +9,7 @@ import { campo, formatarData } from "@/components/admin/rankings/ranking-form";
 import { textoQuando } from "@/lib/etapas-liga";
 
 export type Repasse = { arena: number; operacao: number; plataforma: number };
-export type FinanceiroEtapa = { inscricoes: number; pagas: number; recebido: number; aReceber: number };
+export type FinanceiroEtapa = { inscricoes: number; pagas: number; recebido: number; aReceber: number; taxa: number };
 export type EtapaRepasse = {
   id: string;
   numero: number;
@@ -19,8 +19,10 @@ export type EtapaRepasse = {
   dias: string[];
   semData: boolean;
   local: string;
+  /** quem recebeu dos atletas: quem recebe repassa a parte do outro */
+  cobrancaPor: "ARENA" | "PLAY";
   repasseFeitoEm: string | null;
-  /** total ja repassado a arena */
+  /** total ja repassado, no sentido de quem cobrou para o outro */
   repasseValor: number;
   repasseObs: string | null;
   financeiro: FinanceiroEtapa;
@@ -42,17 +44,26 @@ export function calcularRepasse(f: FinanceiroEtapa, r: Repasse) {
   return { arena, operacao, plataforma, diferenca };
 }
 
-function extrato(liga: string, temporada: string, e: EtapaRepasse, r: Repasse) {
+/** Quanto muda de maos: quem cobrou fica com a sua parte e repassa a do outro. */
+function acerto(e: EtapaRepasse, r: Repasse) {
   const c = calcularRepasse(e.financeiro, r);
+  return e.cobrancaPor === "PLAY" ? { ...c, repassar: c.arena } : { ...c, repassar: c.operacao + c.plataforma };
+}
+
+function extrato(liga: string, temporada: string, e: EtapaRepasse, r: Repasse) {
+  const c = acerto(e, r);
+  const play = e.cobrancaPor === "PLAY";
   return [
     `*${liga} · ${temporada} · ${e.numero}ª Etapa${e.nivel ? ` · Categoria ${e.nivel}` : ""}*`,
     `${e.torneio} · ${textoQuando(e)}`,
     `Arena sede: ${e.local}`,
     "",
+    `Inscrições cobradas por: ${play ? "Play Na Quadra" : "arena sede"}`,
     `Inscrições pagas: ${e.financeiro.pagas} · Recebido: ${BRL(e.financeiro.recebido)}`,
-    `Repasse arena (${e.financeiro.pagas} × ${BRL(r.arena)}): *${BRL(c.arena)}*`,
+    `${play ? "Repasse à arena" : "Parte da arena"} (${e.financeiro.pagas} × ${BRL(r.arena)}): ${play ? `*${BRL(c.arena)}*` : BRL(c.arena)}`,
     `Operação/troféus: ${BRL(c.operacao)}`,
     `Plataforma: ${BRL(c.plataforma)}`,
+    ...(play ? [] : [`Repasse da arena ao Play Na Quadra: *${BRL(c.repassar)}*`]),
     ...(e.financeiro.aReceber > 0 ? [`Ainda a receber dos atletas: ${BRL(e.financeiro.aReceber)}`] : []),
     ...(e.repasseFeitoEm ? [`Repassado em ${formatarData(e.repasseFeitoEm)}: ${BRL(e.repasseValor)}${e.repasseObs ? ` · ${e.repasseObs}` : ""}`] : []),
   ].join("\n");
@@ -102,19 +113,26 @@ function TemporadaRepasseCard({
   temporada: TemporadaRepasse;
   onRegistrar: (etapaId: string, feitoEm: string, valor: number, obs: string) => Promise<void>;
 }) {
-  const porArena = new Map<string, { nome: string; total: number; repassado: number }>();
+  const porArena = new Map<string, { nome: string; total: number; repassado: number; deve: number; pagou: number }>();
   let operacao = 0;
   let plataforma = 0;
+  let taxa = 0;
   for (const e of temporada.etapas) {
-    const c = calcularRepasse(e.financeiro, repasse);
+    const c = acerto(e, repasse);
     // o local e texto livre do torneio: ignora espacos e maiusculas para nao separar a mesma arena
     const nome = e.local.trim().replace(/\s+/g, " ");
-    const a = porArena.get(nome.toLowerCase()) ?? { nome, total: 0, repassado: 0 };
-    a.total += c.arena;
-    a.repassado += e.repasseValor;
+    const a = porArena.get(nome.toLowerCase()) ?? { nome, total: 0, repassado: 0, deve: 0, pagou: 0 };
+    if (e.cobrancaPor === "PLAY") {
+      a.total += c.arena;
+      a.repassado += e.repasseValor;
+    } else {
+      a.deve += c.repassar;
+      a.pagou += e.repasseValor;
+    }
     porArena.set(nome.toLowerCase(), a);
     operacao += c.operacao;
     plataforma += c.plataforma;
+    taxa += e.financeiro.taxa;
   }
 
   return (
@@ -144,18 +162,9 @@ function TemporadaRepasseCard({
               {[...porArena.entries()].map(([chave, v]) => (
                 <li key={chave} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
                   <span className="font-bold text-ink">{v.nome}</span>
-                  <span className="text-ink-2">
-                    <span className="font-bold text-ink">{BRL(v.total)}</span>
-                    {v.total - v.repassado > 0 ? (
-                      <span className="text-[#8a5a00]"> · falta repassar {BRL(v.total - v.repassado)}</span>
-                    ) : (
-                      v.repassado > 0 && (
-                        <span className="text-[#17663f]">
-                          {" "}
-                          · repassado{v.repassado > v.total && ` ${BRL(v.repassado - v.total)} a mais`}
-                        </span>
-                      )
-                    )}
+                  <span className="flex flex-col text-ink-2 sm:items-end">
+                    {(v.total > 0 || v.repassado > 0 || !(v.deve || v.pagou)) && <SaldoArena rotulo="A arena recebe" total={v.total} feito={v.repassado} />}
+                    {(v.deve > 0 || v.pagou > 0) && <SaldoArena rotulo="A arena repassa" total={v.deve} feito={v.pagou} />}
                   </span>
                 </li>
               ))}
@@ -163,11 +172,31 @@ function TemporadaRepasseCard({
             <p className="text-sm text-ink-2">
               Operação/troféus <span className="font-bold text-ink">{BRL(operacao)}</span> · Plataforma{" "}
               <span className="font-bold text-ink">{BRL(plataforma)}</span>
+              {taxa > 0 && (
+                <>
+                  {" "}
+                  · Taxa do Mercado Pago <span className="font-bold text-ink">{BRL(taxa)}</span>
+                </>
+              )}
             </p>
           </div>
         </>
       )}
     </Card>
+  );
+}
+
+function SaldoArena({ rotulo, total, feito }: { rotulo: string; total: number; feito: number }) {
+  const falta = Math.round((total - feito) * 100) / 100;
+  return (
+    <span>
+      {rotulo} <span className="font-bold text-ink">{BRL(total)}</span>
+      {falta > 0 ? (
+        <span className="text-[#8a5a00]"> · falta repassar {BRL(falta)}</span>
+      ) : (
+        feito > 0 && <span className="text-[#17663f]"> · repassado{falta < 0 && ` ${BRL(-falta)} a mais`}</span>
+      )}
+    </span>
   );
 }
 
@@ -198,15 +227,16 @@ function EtapaRepasseLinha({
   const [erro, setErro] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
   const f = etapa.financeiro;
-  const c = calcularRepasse(f, repasse);
-  // inscricoes pagas (ou canceladas) depois do repasse mudam a parte da arena
-  const falta = Math.round((c.arena - etapa.repasseValor) * 100) / 100;
+  const c = acerto(etapa, repasse);
+  const play = etapa.cobrancaPor === "PLAY";
+  // inscricoes pagas (ou canceladas) depois do repasse mudam o valor
+  const falta = Math.round((c.repassar - etapa.repasseValor) * 100) / 100;
 
   async function registrar(feitoEm: string, observacao: string) {
     setSalvando(true);
     setErro(null);
     try {
-      await onRegistrar(etapa.id, feitoEm, feitoEm ? c.arena : 0, observacao);
+      await onRegistrar(etapa.id, feitoEm, feitoEm ? c.repassar : 0, observacao);
       setMarcando(false);
     } catch (e: any) {
       setErro(e.message);
@@ -226,7 +256,9 @@ function EtapaRepasseLinha({
           <Link href={`/admin/torneios/${etapa.slug}/cobranca`} className="text-sm font-bold text-ink hover:underline">
             {etapa.torneio}
           </Link>
-          <p className="text-xs text-muted">{etapa.local}</p>
+          <p className="text-xs text-muted">
+            {etapa.local} · {play ? "cobrança do Play Na Quadra" : "cobrança da arena"}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {etapa.repasseFeitoEm ? (
@@ -252,10 +284,18 @@ function EtapaRepasseLinha({
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Valor rotulo={`Recebido · ${f.pagas} de ${f.inscricoes} pagas`} valor={BRL(f.recebido)} />
-        <Valor rotulo="Arena sede" valor={BRL(c.arena)} destaque />
+        <Valor rotulo="Arena sede" valor={BRL(c.arena)} destaque={play} />
         <Valor rotulo="Operação/troféus" valor={BRL(c.operacao)} />
         <Valor rotulo="Plataforma" valor={BRL(c.plataforma)} />
       </div>
+
+      {f.pagas > 0 && (
+        <p className="text-[13px] text-ink-2">
+          {play ? "O Play Na Quadra recebeu dos atletas e repassa à arena " : "A arena recebeu dos atletas e repassa ao Play Na Quadra "}
+          <span className="font-bold text-ink">{BRL(c.repassar)}</span>.
+          {f.taxa > 0 && ` Taxa do Mercado Pago: ${BRL(f.taxa)}, sai da parte da plataforma, que fica com ${BRL(c.plataforma - f.taxa)}.`}
+        </p>
+      )}
 
       {f.aReceber > 0 && (
         <p className="text-[13px] text-[#8a5a00]">
@@ -272,8 +312,8 @@ function EtapaRepasseLinha({
       {etapa.repasseFeitoEm && falta !== 0 && (
         <p className="text-[13px] font-bold text-[#8a5a00]">
           {falta > 0
-            ? `Falta repassar ${BRL(falta)}: a parte da arena aumentou depois do repasse.`
-            : `Foram repassados ${BRL(-falta)} a mais: a parte da arena diminuiu depois do repasse.`}
+            ? `Falta repassar ${BRL(falta)}: entrou pagamento depois do repasse.`
+            : `Foram repassados ${BRL(-falta)} a mais: houve cancelamento ou devolução depois do repasse.`}
         </p>
       )}
       {etapa.repasseObs && <p className="text-[13px] text-ink-2">Obs.: {etapa.repasseObs}</p>}
@@ -296,7 +336,7 @@ function EtapaRepasseLinha({
             <input className={campo} value={obs} placeholder="Pix, comprovante, ajuste…" onChange={(e) => setObs(e.target.value)} />
           </label>
           <Button type="submit" variant="primary" disabled={salvando || !data}>
-            {salvando ? "Salvando…" : `Confirmar ${BRL(etapa.repasseFeitoEm ? falta : c.arena)}`}
+            {salvando ? "Salvando…" : `Confirmar ${BRL(etapa.repasseFeitoEm ? falta : c.repassar)}`}
           </Button>
           <Button variant="ghost" onClick={() => setMarcando(false)}>
             Cancelar
@@ -332,7 +372,7 @@ function EtapaRepasseLinha({
       ) : (
         f.pagas > 0 && (
           <Button size="sm" variant="dark" icon={<Check />} onClick={() => setMarcando(true)}>
-            Registrar repasse à arena
+            {play ? "Registrar repasse à arena" : "Registrar repasse da arena"}
           </Button>
         )
       )}

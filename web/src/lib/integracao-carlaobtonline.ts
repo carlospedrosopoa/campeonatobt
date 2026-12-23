@@ -36,7 +36,7 @@ export async function torneioDaArena(torneioId: string, pointId: string) {
   const uuidValido = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(torneioId);
   if (!uuidValido) return null;
   const rows = await db
-    .select({ id: torneios.id, nome: torneios.nome, slug: torneios.slug, status: torneios.status })
+    .select({ id: torneios.id, nome: torneios.nome, slug: torneios.slug, status: torneios.status, cobrancaPor: torneios.cobrancaPor })
     .from(torneios)
     .where(and(eq(torneios.id, torneioId), eq(torneios.pointIdSede, pointId)))
     .limit(1);
