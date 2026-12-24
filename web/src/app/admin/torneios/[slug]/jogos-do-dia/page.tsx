@@ -1,5 +1,6 @@
 "use client";
 
+import { rotuloQuadra } from "@/lib/quadra";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { Calendar, ClipboardCheck, FileText, ImageIcon, Loader2, MapPin, MoreHorizontal, Pencil, RefreshCw, Save, Users, X } from "lucide-react";
@@ -813,7 +814,7 @@ export default function AdminJogosDoDiaPage() {
                     <div className="mt-1 flex items-center gap-1 text-xs text-muted">
                       <MapPin className="h-3.5 w-3.5 shrink-0" />
                       <span className="truncate">
-                        {p.arenaNome ? `${p.arenaNome}${p.quadra ? ` · Quadra ${p.quadra}` : ""}` : p.quadra ? `Quadra ${p.quadra}` : "Local a definir"}
+                        {p.arenaNome ? `${p.arenaNome}${p.quadra ? ` · ${rotuloQuadra(p.quadra)}` : ""}` : p.quadra ? rotuloQuadra(p.quadra) : "Local a definir"}
                       </span>
                     </div>
                   </div>

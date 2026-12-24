@@ -1,3 +1,4 @@
+import { rotuloQuadra } from "@/lib/quadra";
 import { ordemSementesChave, quartasGrupos6Bye, quartasSeis } from "@/lib/cruzamento-sem-repeticao";
 
 type PartidaTabelaPdf = {
@@ -815,7 +816,7 @@ export function abrirTabelaJogosPdfPorChaves(params: AbrirTabelaJogosPdfPorChave
           )}`;
           const rodada = escapeHtml((partida.rodadaNome || (partida.rodadaNumero ? `Rodada ${partida.rodadaNumero}` : "-")).toString());
           const dataHora = escapeHtml(formatDataHora(partida.dataHorario));
-          const quadra = escapeHtml([partida.arenaNome || "", partida.quadra ? `Quadra ${partida.quadra}` : ""].filter(Boolean).join(" - ") || "-");
+          const quadra = escapeHtml([partida.arenaNome || "", rotuloQuadra(partida.quadra) ?? ""].filter(Boolean).join(" - ") || "-");
           const status = escapeHtml((partida.status || "-").toString());
           const placar = escapeHtml(formatPlacar(partida.detalhesPlacar));
 
