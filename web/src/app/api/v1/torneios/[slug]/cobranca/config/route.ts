@@ -18,6 +18,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
       {
         cobrancaPor: torneio.cobrancaPor,
         cobrancaFormas: torneio.cobrancaFormas,
+        vagaPrazoHoras: torneio.vagaPrazoHoras,
         podeMudar: user.perfil === "ADMIN",
         onlineDisponivel: hubConfigurado(),
         pagamentos: await listarCobrancas(torneio.id),

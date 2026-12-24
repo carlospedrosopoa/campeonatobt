@@ -82,6 +82,8 @@ export async function criarPagamentoHub(p: {
   cliente: { nome: string; email: string; cpf: string | null };
   ip: string | null;
   cartao?: { token: string; bandeira: string };
+  /** validade do Pix; o Mercado Pago aceita a partir de 30 minutos */
+  pixMinutos?: number;
 }): Promise<SituacaoHub & { pixCopiaCola: string | null; pixExpiraEm: string | null }> {
   if (!hubConfigurado()) throw new ErroHub("Pagamento online não configurado", false);
   const { token, webhookSecret } = config();
@@ -105,6 +107,7 @@ export async function criarPagamentoHub(p: {
         payment_method: p.cartao ? "CREDIT_CARD" : "PIX",
         // cartao sempre a vista
         ...(p.cartao ? { card_token: p.cartao.token, payment_method_id: p.cartao.bandeira, installments: 1 } : {}),
+        ...(!p.cartao && p.pixMinutos ? { pix_expiration_minutes: p.pixMinutos } : {}),
         metadata: { description: p.descricao },
       },
     },

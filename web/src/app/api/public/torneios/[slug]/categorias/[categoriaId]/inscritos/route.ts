@@ -36,7 +36,8 @@ export async function GET(
       return NextResponse.json({ error: "Categoria não encontrada" }, { status: 404 });
     }
 
-    const lista = await inscricoesService.listarPorCategoria(categoriaId);
+    // recusadas e vagas perdidas por falta de pagamento nao aparecem
+    const lista = (await inscricoesService.listarPorCategoria(categoriaId)).filter((i) => i.status !== "RECUSADA");
     // rota sem login: so o que a tela mostra. Email, telefone, camiseta e pagamento nunca saem daqui
     const publica = lista.map((i) => ({
       id: i.id,

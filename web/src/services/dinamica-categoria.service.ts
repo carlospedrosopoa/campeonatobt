@@ -1,3 +1,4 @@
+import { exigirVagasDefinidas } from "@/services/vagas.service";
 import { db } from "@/db";
 import { categorias, grupoEquipes, grupos, inscricoes, partidas, rodadas, torneios } from "@/db/schema";
 import { and, eq, inArray, like, sql } from "drizzle-orm";
@@ -717,6 +718,7 @@ async function recriarRodadasEPartidasDosGrupos(
 
 export class DinamicaCategoriaService {
   async gerarGruposEJogos(params: { torneioId: string; categoriaId: string }) {
+    await exigirVagasDefinidas(params.categoriaId);
     const config = await categoriaConfigService.obterOuDefault(params.categoriaId);
     if (config.formato !== "GRUPOS") {
       throw new Error("Formato da categoria não é GRUPOS");
@@ -799,6 +801,7 @@ export class DinamicaCategoriaService {
     grupos: { nome: string; equipes: string[] }[];
     cabecasChaveIds?: string[];
   }) {
+    await exigirVagasDefinidas(params.categoriaId);
     const config = await categoriaConfigService.obterOuDefault(params.categoriaId);
     if (config.formato !== "GRUPOS") {
       throw new Error("Formato da categoria não é GRUPOS");

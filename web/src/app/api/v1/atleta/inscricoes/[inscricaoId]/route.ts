@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { processarVagas } from "@/services/vagas-rotina.service";
 import { requireUser } from "@/lib/auth-request";
 import { db } from "@/db";
 import { categorias, equipeIntegrantes, equipes, grupoEquipes, grupos, inscricaoPagamentos, inscricoes, partidas, torneios, usuarios } from "@/db/schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { validarGeneroInscricao, resolverGeneroAtleta } from "@/services/inscricoes.service";
 import { extractPlayIdentity } from "@/services/playnaquadra-session.service";
 import { playGetUsuarioLogado } from "@/services/playnaquadra-client";
@@ -184,6 +185,7 @@ export async function PUT(
       categoriaId: inscricoes.categoriaId,
       categoriaGenero: categorias.genero,
       equipeId: inscricoes.equipeId,
+      status: inscricoes.status,
     })
     .from(inscricoes)
     .innerJoin(categorias, eq(categorias.id, inscricoes.categoriaId))
@@ -192,6 +194,7 @@ export async function PUT(
     .limit(1);
   const ins = insRows[0];
   if (!ins) return NextResponse.json({ error: "Inscrição não encontrada" }, { status: 404 });
+  if (ins.status === "RECUSADA") return NextResponse.json({ error: "Esta inscrição não está mais ativa. Faça uma nova." }, { status: 400 });
 
   const partidasExistentes = await db.select({ id: partidas.id }).from(partidas).where(eq(partidas.categoriaId, ins.categoriaId)).limit(1);
   if (partidasExistentes.length > 0) {
@@ -288,7 +291,7 @@ export async function PUT(
     .select({ inscricaoId: inscricoes.id })
     .from(inscricoes)
     .innerJoin(equipeIntegrantes, eq(equipeIntegrantes.equipeId, inscricoes.equipeId))
-    .where(and(eq(inscricoes.categoriaId, ins.categoriaId), inArray(equipeIntegrantes.usuarioId, [meuId, novoParceiroId]), sql`${inscricoes.id} <> ${id}`))
+    .where(and(eq(inscricoes.categoriaId, ins.categoriaId), inArray(equipeIntegrantes.usuarioId, [meuId, novoParceiroId]), sql`${inscricoes.id} <> ${id}`, isNull(inscricoes.vagaPerdidaEm)))
     .limit(1);
   if (conflito.length > 0) {
     return NextResponse.json({ error: "Um dos atletas já está inscrito nesta categoria" }, { status: 400 });
@@ -394,8 +397,8 @@ export async function DELETE(
     .limit(1);
   const ins = insRows[0];
   if (!ins) return NextResponse.json({ error: "Inscrição não encontrada" }, { status: 404 });
-  if (ins.status !== "PENDENTE" && ins.status !== "APROVADA") {
-    return NextResponse.json({ error: "Só é possível cancelar inscrições pendentes ou aprovadas" }, { status: 400 });
+  if (ins.status === "RECUSADA") {
+    return NextResponse.json({ error: "Esta inscrição não está mais ativa" }, { status: 400 });
   }
   if (ins.torneioStatus !== "ABERTO") {
     return NextResponse.json(
@@ -426,5 +429,6 @@ export async function DELETE(
   if (bloqueia) return NextResponse.json({ error: "Não é possível cancelar: existe pagamento pago ou em processamento" }, { status: 400 });
 
   await db.delete(inscricoes).where(eq(inscricoes.id, ins.inscricaoId));
+  after(() => processarVagas(ins.categoriaId));
   return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store", Vary: "Authorization" } });
 }

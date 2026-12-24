@@ -550,7 +550,7 @@ export default function CategoriaDetalhesContent({ torneio, categoria }: Props) 
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
                           i.status === "APROVADA" ? "bg-green-100 text-green-700" : "bg-yellow-100 text-yellow-700"
                         }`}>
-                          {i.status}
+                          {i.status === "APROVADA" ? "Confirmada" : i.status === "FILA_ESPERA" ? "Lista de espera" : "Aguardando pagamento"}
                         </span>
                       </div>
                       <div className="font-bold text-gray-900 truncate mb-1" title={i.equipe.nome || "Dupla"}>

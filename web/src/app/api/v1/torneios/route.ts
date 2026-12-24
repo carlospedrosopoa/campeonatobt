@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
     }
 
     // quem cobra as inscricoes so muda em /cobranca/config, com as travas de la
-    const { cobrancaPor: _por, cobrancaFormas: _formas, ...body } = await request.json();
+    const { cobrancaPor: _por, cobrancaFormas: _formas, vagaPrazoHoras: _prazo, ...body } = await request.json();
     
     if (!body.nome || !body.slug || !body.dataInicio || !body.dataFim || !body.esporteId || !body.local) {
       return NextResponse.json({ error: "Campos obrigatórios faltando" }, { status: 400 });

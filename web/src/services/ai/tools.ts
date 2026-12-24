@@ -1,3 +1,6 @@
+import { textoDoPrazo } from "@/lib/vaga-prazo";
+import { avisarNovaInscricao } from "@/services/vagas-rotina.service";
+import { getAppAtletaUrl } from "@/lib/app-atleta-url";
 import type { ChatCompletionTool } from "openai/resources/chat/completions";
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -1076,7 +1079,7 @@ async function listCategoriesForTournament(params: GetAvailableCategoriesArgs, a
       categoriaVagasMaximas: categorias.vagasMaximas,
       categoriaDataHorario: categorias.dataHorario,
       categoriaPartidasGeradas: sql<number>`count(distinct ${partidas.id})`.as("categoria_partidas_geradas"),
-      categoriaInscritos: sql<number>`count(distinct ${inscricoes.id})`.as("categoria_inscritos"),
+      categoriaInscritos: sql<number>`count(distinct ${inscricoes.id}) filter (where ${inscricoes.status} in ('APROVADA', 'PENDENTE'))`.as("categoria_inscritos"),
     })
     .from(torneios)
     .leftJoin(categorias, eq(categorias.torneioId, torneios.id))
@@ -2007,7 +2010,22 @@ async function createTournamentRegistration(args: CreateTournamentRegistrationAr
         fotoUrl: partner.fotoUrl ?? null,
       },
       status: "PENDENTE",
+      peloAtleta: true,
     });
+    await avisarNovaInscricao(inscricao);
+    if (inscricao.vagaPrazo || inscricao.status === "FILA_ESPERA") {
+      const naFila = inscricao.status === "FILA_ESPERA";
+      return {
+        ok: true,
+        tool: "create_tournament_registration",
+        status: naFila ? "waiting_list" : "reserved",
+        message: naFila
+          ? "Categoria cheia: a dupla entrou na lista de espera. Nao precisa pagar nada agora; se abrir vaga, os dois recebem aviso."
+          : `Vaga reservada. Um dos dois precisa pagar ate ${textoDoPrazo(inscricao.vagaPrazo!)}, senao a vaga e liberada. Pagamento em ${getAppAtletaUrl()}/app/atleta/torneios/${args.tournamentId}/pagar`,
+        nextAction: naFila ? "informar_lista_de_espera" : "informar_prazo_e_link_de_pagamento",
+        data: { registrationId: inscricao.id, tournamentId: args.tournamentId, tournamentName: categoria.torneioNome, categoryId: args.categoryId, categoryName: categoria.nome },
+      };
+    }
 
     const pix = await buildPixForRegistration(inscricao.id, athlete.id);
     return {

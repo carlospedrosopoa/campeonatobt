@@ -4,6 +4,7 @@ import { torneiosService } from "@/services/torneios.service";
 import { db } from "@/db";
 import { equipeIntegrantes, inscricaoPagamentos, inscricoes } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
+import { garantirAoPagar } from "@/services/vagas.service";
 
 function normalizarValorDevido(value: unknown): string | null | undefined {
   if (value === undefined) return undefined;
@@ -72,6 +73,11 @@ export async function PUT(
       .where(and(eq(inscricaoPagamentos.inscricaoId, inscricaoId), eq(inscricaoPagamentos.usuarioId, atletaId)))
       .limit(1);
     const atual = existente[0];
+
+    // no torneio com prazo, marcar como pago garante a vaga da dupla
+    if (torneio.vagaPrazoHoras && hasPago && pago && !(await db.transaction((tx) => garantirAoPagar(tx, inscricaoId)))) {
+      return NextResponse.json({ error: "Esta dupla está sem vaga. Garanta a vaga dela antes de marcar o pagamento." }, { status: 409 });
+    }
 
     const pagoFinal = hasPago ? pago : Boolean(atual?.pago);
     const statusFinal = pagoFinal ? "PAGO" : "PENDENTE";

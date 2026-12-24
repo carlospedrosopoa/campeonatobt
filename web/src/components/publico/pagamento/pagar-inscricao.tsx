@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Check, CheckCircle2, Clock, Copy } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { textoDoPrazo } from "@/lib/vaga-prazo";
 import type { OpcoesPagamento } from "@/services/cobranca-online.service";
 import { Cartao, type CartaoHandle } from "./cartao";
 
@@ -65,9 +66,10 @@ export function PagarInscricao({ codigo, inicial }: { codigo: string; inicial: O
           <Acompanhar url={url} cobranca={cobranca} onMudou={setCobranca} onVoltar={() => setCobranca(null)} recarregar={recarregar} restam={aPagar.length > 0} />
         ) : aPagar.length > 0 && dados.online ? (
           <Formulario key={aPagar.map(chave).join()} url={url} dados={dados} itens={aPagar} onCobranca={setCobranca} recarregar={recarregar} />
-        ) : (
+        ) : dados.semVaga.length > 0 && !dados.itens.length ? null : (
           <SemPagamento dados={dados} pendente={aPagar.length > 0} pago={pagos.length > 0} />
         )}
+        {!cobranca && dados.semVaga.map((s) => <SemVaga key={s.inscricaoId} {...s} />)}
 
         {pagos.length > 0 && !(cobranca?.status === "PAGA") && aPagar.length > 0 && (
           <p className="text-center text-sm text-slate-600">
@@ -91,6 +93,18 @@ function Cartaz({ icone, titulo, children }: { icone?: React.ReactNode; titulo: 
 }
 
 const Pago = () => <CheckCircle2 className="mx-auto h-12 w-12 text-green-600" aria-hidden />;
+
+function SemVaga({ categoria, posicao }: { categoria: string; posicao: number | null }) {
+  return posicao ? (
+    <Cartaz titulo={`${posicao}º na lista de espera`}>
+      <p className="text-slate-600">{categoria} está cheia. Se abrir uma vaga, avisamos vocês pelo WhatsApp e pelo app. Não é preciso pagar nada agora.</p>
+    </Cartaz>
+  ) : (
+    <Cartaz titulo="O prazo para pagar terminou">
+      <p className="text-slate-600">A vaga de vocês em {categoria} foi liberada. Se ainda quiserem jogar, façam uma nova inscrição no app do atleta.</p>
+    </Cartaz>
+  );
+}
 
 function SemPagamento({ dados, pendente, pago }: { dados: Opcoes; pendente: boolean; pago: boolean }) {
   const texto = "text-slate-600";
@@ -146,8 +160,15 @@ function Formulario({ url, dados, itens, onCobranca, recarregar }: { url: string
     }
   }
 
+  const prazo = itens.map((i) => i.prazo).filter(Boolean).sort((a, b) => +new Date(a!) - +new Date(b!))[0];
+
   return (
     <form onSubmit={pagar} noValidate className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+      {prazo && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+          <strong>Pague até {textoDoPrazo(new Date(prazo))}.</strong> Basta um dos dois pagar para garantir a vaga da dupla.
+        </p>
+      )}
       <fieldset className="space-y-2" disabled={enviando}>
         <legend className="mb-2 font-bold text-[#0c2340]">O que você vai pagar</legend>
         {itens.map((i) => (

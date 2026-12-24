@@ -274,6 +274,8 @@ export const torneios = pgTable('torneios', {
   // quem cobra as inscricoes: a arena sede (comanda dela) ou o Play Na Quadra (online); formas so valem no PLAY
   cobrancaPor: text('cobranca_por').$type<'ARENA' | 'PLAY'>().default('ARENA').notNull(),
   cobrancaFormas: text('cobranca_formas').$type<'PIX' | 'PIX_CARTAO'>().default('PIX').notNull(),
+  // horas para um dos dois pagar e garantir a vaga (so com cobrancaPor PLAY); nulo = sem prazo
+  vagaPrazoHoras: integer('vaga_prazo_horas'),
   camisetaOpcoes: json('camiseta_opcoes').$type<string[]>(),
   // arena sede (Point do Play na Quadra): a arena que ve o torneio e gera as comandas das inscricoes
   pointIdSede: text('point_id_sede'),
@@ -348,6 +350,11 @@ export const inscricoes = pgTable('inscricoes', {
   status: statusInscricaoEnum('status').default('PENDENTE').notNull(),
   comprovanteUrl: text('comprovante_url'),
   dataInscricao: timestamp('data_inscricao').defaultNow().notNull(),
+  // vaga com prazo (regras em services/vagas.service.ts)
+  vagaPrazo: timestamp('vaga_prazo', { withTimezone: true }),
+  vagaLembreteEm: timestamp('vaga_lembrete_em', { withTimezone: true }),
+  vagaPerdidaEm: timestamp('vaga_perdida_em', { withTimezone: true }),
+  filaEm: timestamp('fila_em', { withTimezone: true }),
 });
 
 export const inscricaoPagamentos = pgTable('inscricao_pagamentos', {
@@ -389,7 +396,7 @@ export const cobrancaOnlineItens = pgTable('cobranca_online_itens', {
   atletaNome: text('atleta_nome').notNull(),
   valor: decimal('valor', { precision: 10, scale: 2 }).notNull(),
   // dinheiro recebido que nao quitou inscricao: ja estava paga, ou a inscricao saiu / trocou de atleta
-  problema: text('problema').$type<'DUPLICADO' | 'SEM_INSCRICAO'>(),
+  problema: text('problema').$type<'DUPLICADO' | 'SEM_INSCRICAO' | 'SEM_VAGA'>(),
 });
 
 export const torneioAtletaPrefs = pgTable(

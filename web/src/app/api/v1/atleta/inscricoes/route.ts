@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { requireUser } from "@/lib/auth-request";
 import { db } from "@/db";
 import { categorias, equipeIntegrantes, equipes, inscricaoPagamentos, inscricoes, partidas, torneioAtletaPrefs, torneios, usuarios } from "@/db/schema";
@@ -9,6 +9,8 @@ import { playGetUsuarioLogado } from "@/services/playnaquadra-client";
 import { extractPlayIdentity } from "@/services/playnaquadra-session.service";
 import { categoriaConfigService, tipoParticipacaoEhDupla, tipoParticipacaoEhIndividual } from "@/services/categoria-config.service";
 import { ErroSmart, validarInscricaoSmart } from "@/services/smart-torneio.service";
+import { posicoesNaFila } from "@/services/vagas.service";
+import { avisarNovaInscricao } from "@/services/vagas-rotina.service";
 
 export async function GET(request: NextRequest) {
   const auth = await requireUser(request);
@@ -32,6 +34,9 @@ export async function GET(request: NextRequest) {
       inscricaoId: inscricoes.id,
       status: inscricoes.status,
       dataInscricao: inscricoes.dataInscricao,
+      vagaPrazo: inscricoes.vagaPrazo,
+      vagaPerdidaEm: inscricoes.vagaPerdidaEm,
+      torneioVagaPrazoHoras: torneios.vagaPrazoHoras,
       torneioId: torneios.id,
       torneioNome: torneios.nome,
       torneioSlug: torneios.slug,
@@ -79,6 +84,10 @@ export async function GET(request: NextRequest) {
       id: string;
       status: string;
       dataInscricao: Date;
+      vagaPrazo: Date | null;
+      vagaPerdida: boolean;
+      vagaPrazoHoras: number | null;
+      posicaoFila: number | null;
       torneio: { id: string; nome: string; slug: string; temJogosEmAndamento: boolean };
       torneioCamisetaOpcoes: string[] | null;
       minhaCamisetaOpcao: string | null;
@@ -101,6 +110,10 @@ export async function GET(request: NextRequest) {
         id: r.inscricaoId,
         status: r.status,
         dataInscricao: r.dataInscricao,
+        vagaPrazo: r.vagaPrazo,
+        vagaPerdida: Boolean(r.vagaPerdidaEm),
+        vagaPrazoHoras: r.torneioVagaPrazoHoras,
+        posicaoFila: null,
         torneio: { id: r.torneioId, nome: r.torneioNome, slug: r.torneioSlug, temJogosEmAndamento: false },
         torneioCamisetaOpcoes: (r.torneioCamisetaOpcoes as string[] | null) ?? null,
         minhaCamisetaOpcao: r.minhaCamisetaOpcao ?? null,
@@ -131,6 +144,11 @@ export async function GET(request: NextRequest) {
   }
 
   const result = Array.from(map.values());
+  const naFila = result.filter((i) => i.status === "FILA_ESPERA" && i.vagaPrazoHoras);
+  if (naFila.length > 0) {
+    const posicoes = await posicoesNaFila(naFila.map((i) => i.categoria.id));
+    for (const i of naFila) i.posicaoFila = posicoes.get(i.id) ?? null;
+  }
   const torneioIds = Array.from(new Set(result.map((i) => i.torneio.id).filter(Boolean)));
   const categoriaIds = Array.from(new Set(result.map((i) => i.categoria.id).filter(Boolean)));
   const podiosPorTorneio = await torneioResultadosService.listarPodiosPorTorneioIds(torneioIds);
@@ -389,7 +407,9 @@ export async function POST(request: NextRequest) {
           }
         : null,
       status: "APROVADA",
+      peloAtleta: true,
     });
+    after(() => avisarNovaInscricao(inscricao));
 
     if (match) {
       await db

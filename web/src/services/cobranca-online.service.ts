@@ -12,6 +12,8 @@ import {
 } from "@/db/schema";
 import { ehEmailAvulso } from "@/lib/atleta-avulso";
 import { lerCodigoPagamento } from "@/lib/link-pagamento";
+import { PRAZOS_VAGA } from "@/lib/vaga-prazo";
+import { garantirAoPagar, posicoesNaFila, reabrirPrazo } from "@/services/vagas.service";
 import { ErroHub, chavePublicaMercadoPago, consultarPagamentoHub, criarPagamentoHub, hubConfigurado, type SituacaoHub } from "@/lib/hub-pagamentos";
 
 export class ErroCobranca extends Error {
@@ -31,9 +33,13 @@ export type ItemCobranca = {
   categoria: string;
   valor: number;
   pago: boolean;
+  /** a vaga e da dupla ate esta hora; nulo = garantida ou sem prazo */
+  prazo: Date | null;
 };
 
-const DIA_MS = 24 * 60 * 60 * 1000;
+const MINUTO_MS = 60 * 1000;
+const DIA_MS = 24 * 60 * MINUTO_MS;
+const PIX_MINIMO_MIN = 30;
 // um Pix gerado antes so e reaproveitado se ainda der tempo de pagar com folga
 const FOLGA_PIX_MS = 30 * 60 * 1000;
 // pagamento sem resposta: segura uma nova tentativa no cartao por este tempo
@@ -70,6 +76,7 @@ export async function itensDoAtleta(torneioId: string, usuarioId: string, execut
       valorDevido: inscricaoPagamentos.valorDevido,
       valorCategoria: categorias.valorInscricao,
       pago: inscricaoPagamentos.pago,
+      prazo: inscricoes.vagaPrazo,
     })
     .from(inscricoes)
     .innerJoin(categorias, eq(categorias.id, inscricoes.categoriaId))
@@ -85,12 +92,25 @@ export async function itensDoAtleta(torneioId: string, usuarioId: string, execut
     categoria: l.categoria,
     valor: Number(l.valorDevido ?? l.valorCategoria ?? 0),
     pago: Boolean(l.pago),
+    prazo: l.prazo,
   }));
+}
+
+/** Inscricoes do atleta sem vaga: na lista de espera (com a posicao) ou que perderam o prazo. */
+async function semVaga(torneioId: string, usuarioId: string) {
+  const linhas = await db
+    .select({ inscricaoId: inscricoes.id, categoriaId: inscricoes.categoriaId, categoria: categorias.nome, status: inscricoes.status })
+    .from(inscricoes)
+    .innerJoin(categorias, eq(categorias.id, inscricoes.categoriaId))
+    .innerJoin(equipeIntegrantes, and(eq(equipeIntegrantes.equipeId, inscricoes.equipeId), eq(equipeIntegrantes.usuarioId, usuarioId)))
+    .where(and(eq(inscricoes.torneioId, torneioId), or(eq(inscricoes.status, "FILA_ESPERA"), sql`${inscricoes.vagaPerdidaEm} is not null`)));
+  const posicoes = await posicoesNaFila(linhas.filter((l) => l.status === "FILA_ESPERA").map((l) => l.categoriaId));
+  return linhas.map((l) => ({ inscricaoId: l.inscricaoId, categoria: l.categoria, posicao: posicoes.get(l.inscricaoId) ?? null }));
 }
 
 async function torneioQueCobra(torneioId: string) {
   const [t] = await db
-    .select({ id: torneios.id, nome: torneios.nome, status: torneios.status, logoUrl: torneios.logoUrl, cobrancaPor: torneios.cobrancaPor, cobrancaFormas: torneios.cobrancaFormas })
+    .select({ id: torneios.id, nome: torneios.nome, status: torneios.status, logoUrl: torneios.logoUrl, cobrancaPor: torneios.cobrancaPor, cobrancaFormas: torneios.cobrancaFormas, vagaPrazoHoras: torneios.vagaPrazoHoras })
     .from(torneios)
     .where(eq(torneios.id, torneioId))
     .limit(1);
@@ -115,6 +135,7 @@ export async function opcoesDePagamento(torneioId: string, usuarioId: string) {
     metodos,
     chavePublica: metodos.includes("CARTAO") ? chavePublicaMercadoPago() : null,
     itens: (await itensDoAtleta(torneioId, usuarioId)).map((i) => ({ ...i, meu: i.usuarioId === usuarioId })),
+    semVaga: online && t.vagaPrazoHoras ? await semVaga(torneioId, usuarioId) : [],
     aberta: online ? await cobrancaAberta(torneioId, usuarioId) : null,
   };
 }
@@ -202,6 +223,10 @@ export async function criarCobranca(p: PedidoCobranca) {
     const itens = escolhidos.filter((i) => i.valor > 0);
     if (!itens.length) throw new ErroCobranca("Nenhuma inscrição a pagar");
     const total = itens.reduce((s, i) => s + centavos(i.valor), 0) / 100;
+    // o Pix vence junto com a vaga; no fim do prazo, vale o minimo do Mercado Pago (a rotina das vagas espera por ele)
+    const prazo = Math.min(...itens.map((i) => i.prazo?.getTime() ?? Infinity));
+    if (prazo <= Date.now()) throw new ErroCobranca("O prazo para pagar terminou e a vaga será liberada. Se ainda houver vaga, faça uma nova inscrição.", 409);
+    const pixMinutos = Math.max(PIX_MINIMO_MIN, Math.min(DIA_MS / MINUTO_MS, Math.floor((prazo - Date.now()) / MINUTO_MS)));
 
     const abertas = await tx
       .select({
@@ -254,16 +279,16 @@ export async function criarCobranca(p: PedidoCobranca) {
         descricao: `${t.nome}: ${itens.map((i) => `${i.atleta} (${i.categoria})`).join(", ")}`,
         metodo,
         valor: total.toFixed(2),
-        expiraEm: metodo === "PIX" ? new Date(agora + DIA_MS) : null,
+        expiraEm: metodo === "PIX" ? new Date(agora + pixMinutos * MINUTO_MS) : null,
       })
       .returning({ id: cobrancasOnline.id, descricao: cobrancasOnline.descricao });
     await tx
       .insert(cobrancaOnlineItens)
       .values(itens.map((i) => ({ cobrancaId: nova.id, inscricaoId: i.inscricaoId, usuarioId: i.usuarioId, atletaNome: i.atleta, valor: i.valor.toFixed(2) })));
-    return { nova, total };
+    return { nova, total, pixMinutos };
   });
   if (preparo.existente) return verCobranca(preparo.existente);
-  const { nova, total } = preparo as { nova: { id: string; descricao: string }; total: number };
+  const { nova, total, pixMinutos } = preparo as { nova: { id: string; descricao: string }; total: number; pixMinutos: number };
 
   try {
     const r = await criarPagamentoHub({
@@ -273,6 +298,7 @@ export async function criarCobranca(p: PedidoCobranca) {
       cliente: { nome: pagador.nome, email, cpf },
       ip: p.ip,
       cartao,
+      pixMinutos,
     });
     const expira = r.pixExpiraEm ? new Date(r.pixExpiraEm) : null;
     await db
@@ -349,6 +375,7 @@ export async function aplicarSituacao(s: SituacaoHub) {
           .update(inscricaoPagamentos)
           .set({ pago: false, status: "PENDENTE" })
           .where(and(eq(inscricaoPagamentos.inscricaoId, i.inscricaoId), eq(inscricaoPagamentos.usuarioId, i.usuarioId)));
+        await reabrirPrazo(tx, i.inscricaoId);
       }
       return c.id;
     }
@@ -364,14 +391,15 @@ export async function aplicarSituacao(s: SituacaoHub) {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-async function quitar(tx: Tx, inscricaoId: string, usuarioId: string, valor: string): Promise<"OK" | "DUPLICADO" | "SEM_INSCRICAO"> {
+async function quitar(tx: Tx, inscricaoId: string, usuarioId: string, valor: string): Promise<"OK" | "DUPLICADO" | "SEM_INSCRICAO" | "SEM_VAGA"> {
   const [naDupla] = await tx
-    .select({ id: inscricoes.id })
+    .select({ status: inscricoes.status, perdida: inscricoes.vagaPerdidaEm })
     .from(inscricoes)
     .innerJoin(equipeIntegrantes, and(eq(equipeIntegrantes.equipeId, inscricoes.equipeId), eq(equipeIntegrantes.usuarioId, usuarioId)))
-    .where(and(eq(inscricoes.id, inscricaoId), sql`${inscricoes.status} <> 'RECUSADA'`))
+    .where(eq(inscricoes.id, inscricaoId))
     .limit(1);
-  if (!naDupla) return "SEM_INSCRICAO";
+  if (!naDupla || (naDupla.status === "RECUSADA" && !naDupla.perdida)) return "SEM_INSCRICAO";
+  if (!(await garantirAoPagar(tx, inscricaoId))) return "SEM_VAGA";
   // so quita se ainda nao estava paga (pela arena, na mao ou por outro Pix)
   const gravou = await tx
     .insert(inscricaoPagamentos)
@@ -391,6 +419,27 @@ export async function receberAviso(transacaoId: string) {
   if (!c) return false;
   await aplicarSituacao(await consultarPagamentoHub(transacaoId));
   return true;
+}
+
+/** Antes de derrubar vagas: busca pagamentos cujo aviso nao chegou. Devolve as inscricoes que nao deu para conferir. */
+export async function conferirPagamentosDasInscricoes(ids: string[]) {
+  const linhas = await db
+    .select({ inscricaoId: cobrancaOnlineItens.inscricaoId, transacaoId: cobrancasOnline.transacaoId })
+    .from(cobrancaOnlineItens)
+    .innerJoin(cobrancasOnline, eq(cobrancasOnline.id, cobrancaOnlineItens.cobrancaId))
+    .where(and(inArray(cobrancaOnlineItens.inscricaoId, ids), eq(cobrancasOnline.status, "PENDENTE"), sql`${cobrancasOnline.transacaoId} is not null`));
+  const falhou = new Set<string>();
+  await Promise.all(
+    [...new Set(linhas.map((l) => l.transacaoId!))].map(async (transacaoId) => {
+      try {
+        await aplicarSituacao(await consultarPagamentoHub(transacaoId));
+      } catch (e) {
+        console.error("Conferência antes de liberar a vaga:", transacaoId, (e as Error).message);
+        for (const l of linhas) if (l.transacaoId === transacaoId) falhou.add(l.inscricaoId!);
+      }
+    })
+  );
+  return falhou;
 }
 
 /** Confere no hub o que ainda pode mudar; falha de consulta nao derruba a tela. */
@@ -477,7 +526,7 @@ export async function listarCobrancas(torneioId: string) {
  * Troca quem cobra ou as formas aceitas. Quem cobra so muda antes do primeiro pagamento:
  * o repasse da etapa parte de um lado so.
  */
-export async function definirCobranca(torneioId: string, d: { cobrancaPor?: unknown; cobrancaFormas?: unknown }) {
+export async function definirCobranca(torneioId: string, d: { cobrancaPor?: unknown; cobrancaFormas?: unknown; vagaPrazoHoras?: unknown }) {
   const por = d.cobrancaPor === "PLAY" ? "PLAY" : "ARENA";
   const formas = d.cobrancaFormas === "PIX_CARTAO" ? "PIX_CARTAO" : "PIX";
   const t = await torneioQueCobra(torneioId);
@@ -504,6 +553,18 @@ export async function definirCobranca(torneioId: string, d: { cobrancaPor?: unkn
       .limit(1);
     if (aberta) throw new ErroCobranca("Há pagamento online em aberto neste torneio (um Pix gerado vale por 24 horas): não dá para trocar quem cobra agora");
   }
-  await db.update(torneios).set({ cobrancaPor: por, cobrancaFormas: formas, atualizadoEm: new Date() }).where(eq(torneios.id, torneioId));
-  return { cobrancaPor: por, cobrancaFormas: formas };
+  // sem a cobranca online nao da para saber na hora quem pagou
+  const horas = por !== "PLAY" ? null : d.vagaPrazoHoras === undefined ? t.vagaPrazoHoras : d.vagaPrazoHoras === null ? null : Number(d.vagaPrazoHoras);
+  if (horas !== null && !PRAZOS_VAGA.includes(horas as any)) throw new ErroCobranca("Escolha um prazo da lista");
+  await db.transaction(async (tx) => {
+    await tx.update(torneios).set({ cobrancaPor: por, cobrancaFormas: formas, vagaPrazoHoras: horas, atualizadoEm: new Date() }).where(eq(torneios.id, torneioId));
+    // sem prazo, quem tinha vaga reservada fica com ela
+    if (horas === null && t.vagaPrazoHoras) {
+      await tx
+        .update(inscricoes)
+        .set({ status: "APROVADA", vagaPrazo: null, vagaLembreteEm: null })
+        .where(and(eq(inscricoes.torneioId, torneioId), eq(inscricoes.status, "PENDENTE"), sql`${inscricoes.vagaPrazo} is not null`));
+    }
+  });
+  return { cobrancaPor: por, cobrancaFormas: formas, vagaPrazoHoras: horas };
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CreditCard } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, type BadgeTone } from "@/components/admin/ui";
+import { PRAZOS_VAGA } from "@/lib/vaga-prazo";
 import { campo } from "@/components/admin/rankings/ranking-form";
 
 type Status = "PENDENTE" | "PAGA" | "CANCELADA" | "DEVOLVIDA" | "INCERTA";
@@ -15,11 +16,12 @@ type Pagamento = {
   taxa: number | null;
   criadoEm: string;
   pagoEm: string | null;
-  itens: { atleta: string; valor: number; problema: "DUPLICADO" | "SEM_INSCRICAO" | null }[];
+  itens: { atleta: string; valor: number; problema: "DUPLICADO" | "SEM_INSCRICAO" | "SEM_VAGA" | null }[];
 };
 type Dados = {
   cobrancaPor: "ARENA" | "PLAY";
   cobrancaFormas: "PIX" | "PIX_CARTAO";
+  vagaPrazoHoras: number | null;
   podeMudar: boolean;
   onlineDisponivel: boolean;
   pagamentos: Pagamento[];
@@ -41,6 +43,7 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
   const [dados, setDados] = useState<Dados | null>(null);
   const [por, setPor] = useState<Dados["cobrancaPor"]>("ARENA");
   const [formas, setFormas] = useState<Dados["cobrancaFormas"]>("PIX");
+  const [horas, setHoras] = useState<number | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const pagas = useRef<number | null>(null);
@@ -55,6 +58,7 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
     setDados(d);
     setPor(d.cobrancaPor);
     setFormas(d.cobrancaFormas);
+    setHoras(d.vagaPrazoHoras);
     // a consulta confere os pendentes no Mercado Pago: se algum caiu agora, a lista de atletas muda
     const total = (d as Dados).pagamentos.filter((p) => p.status === "PAGA").length;
     if (pagas.current !== null && total !== pagas.current) avisar.current();
@@ -66,14 +70,14 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
   }, [carregar, atualizar]);
 
   if (!dados) return erro ? <Alert>{erro}</Alert> : null;
-  const mudou = por !== dados.cobrancaPor || formas !== dados.cobrancaFormas;
+  const mudou = por !== dados.cobrancaPor || formas !== dados.cobrancaFormas || (por === "PLAY" && horas !== dados.vagaPrazoHoras);
   const problemas = dados.pagamentos.filter((p) => p.status === "INCERTA" || (p.status === "PAGA" && p.itens.some((i) => i.problema)));
 
   async function salvar() {
     setSalvando(true);
     setErro(null);
     try {
-      const res = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cobrancaPor: por, cobrancaFormas: formas }) });
+      const res = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cobrancaPor: por, cobrancaFormas: formas, vagaPrazoHoras: por === "PLAY" ? horas : null }) });
       const d = await res.json().catch(() => null);
       if (!res.ok) throw new Error(d?.error || "Falha ao salvar");
       await carregar();
@@ -92,7 +96,7 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
         title="Quem cobra as inscrições"
         description={
           dados.cobrancaPor === "PLAY"
-            ? `Play Na Quadra, online · ${dados.cobrancaFormas === "PIX_CARTAO" ? "Pix e cartão de crédito à vista" : "só Pix"}`
+            ? `Play Na Quadra, online · ${dados.cobrancaFormas === "PIX_CARTAO" ? "Pix e cartão de crédito à vista" : "só Pix"}${dados.vagaPrazoHoras ? ` · ${dados.vagaPrazoHoras} h para pagar e garantir a vaga` : ""}`
             : "Arena sede, pela comanda dela"
         }
       />
@@ -115,6 +119,19 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
                 </select>
               </label>
             )}
+            {por === "PLAY" && (
+              <label className="block min-w-0 flex-1 basis-56 space-y-1">
+                <span className="text-[13px] font-bold text-ink">Prazo para garantir a vaga</span>
+                <select className={campo} value={horas ?? ""} onChange={(e) => setHoras(e.target.value ? Number(e.target.value) : null)}>
+                  <option value="">Sem prazo</option>
+                  {PRAZOS_VAGA.map((h) => (
+                    <option key={h} value={h}>
+                      {h} horas
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <Button variant="primary" disabled={!mudou || salvando} onClick={() => void salvar()}>
               {salvando ? "Salvando…" : "Salvar"}
             </Button>
@@ -126,6 +143,12 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
         {por === "PLAY" && dados.cobrancaPor === "ARENA" && (
           <p className="text-[13px] text-[#8a5a00]">
             A arena deixa de gerar comandas deste torneio. Se ela já gerou alguma, peça para cancelar antes: o atleta seria cobrado duas vezes.
+          </p>
+        )}
+        {por === "PLAY" && horas !== null && (
+          <p className="text-[13px] text-ink-2">
+            A dupla reserva a vaga ao se inscrever e a garante quando um dos dois paga. Sem pagamento no prazo, a vaga passa para a lista de espera, que os atletas veem no app. Nenhuma vaga cai entre 22h e 9h.
+            {dados.vagaPrazoHoras === null && " Vale para as próximas inscrições; quem já está inscrito continua com a vaga."}
           </p>
         )}
         {erro && <Alert>{erro}</Alert>}
@@ -159,7 +182,7 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
                     .filter((i) => i.problema)
                     .map((i, n) => (
                       <p key={n} className="text-[13px] font-bold text-[#8a5a00]">
-                        {i.atleta}: {i.problema === "DUPLICADO" ? "esta inscrição já estava paga" : "a inscrição foi cancelada ou trocou de atleta"} ({BRL(i.valor)} a devolver)
+                        {i.atleta}: {i.problema === "DUPLICADO" ? "esta inscrição já estava paga" : i.problema === "SEM_VAGA" ? "pagou depois de perder a vaga, e a categoria está cheia" : "a inscrição foi cancelada ou trocou de atleta"} ({BRL(i.valor)} a devolver)
                       </p>
                     ))}
               </li>
