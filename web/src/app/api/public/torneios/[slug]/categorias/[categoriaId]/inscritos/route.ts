@@ -37,7 +37,17 @@ export async function GET(
     }
 
     const lista = await inscricoesService.listarPorCategoria(categoriaId);
-    return NextResponse.json(lista, { headers: { "Cache-Control": "no-store", Vary: "Authorization" } });
+    // rota sem login: so o que a tela mostra. Email, telefone, camiseta e pagamento nunca saem daqui
+    const publica = lista.map((i) => ({
+      id: i.id,
+      status: i.status,
+      equipe: {
+        id: i.equipe.id,
+        nome: i.equipe.nome,
+        atletas: i.equipe.atletas.map((a) => ({ id: a.id, nome: a.nome, fotoUrl: a.fotoUrl })),
+      },
+    }));
+    return NextResponse.json(publica, { headers: { "Cache-Control": "no-store", Vary: "Authorization" } });
   } catch (error) {
     console.error("Erro ao obter inscritos:", error);
     return NextResponse.json({ error: "Erro interno do servidor" }, { status: 500 });
