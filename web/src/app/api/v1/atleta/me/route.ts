@@ -48,7 +48,7 @@ function extractPlayCandidate(item: any): PlayCandidate | null {
   const playnaquadraAtletaId = String(item?.id || item?._id || item?.atletaId || item?.usuarioId || "").trim() || null;
   const nome = String(item?.nome || item?.usuario?.nome || item?.atleta?.nome || "").trim();
   const email = normalizeEmail(item?.email || item?.usuario?.email || item?.atleta?.email || "");
-  const telefone = String(item?.telefone || item?.usuario?.telefone || item?.atleta?.telefone || "").trim() || null;
+  const telefone = String(item?.telefone || item?.fone || item?.usuario?.telefone || item?.atleta?.telefone || "").trim() || null;
   const fotoUrl = String(item?.fotoUrl || item?.foto_url || item?.usuario?.fotoUrl || item?.atleta?.fotoUrl || "").trim() || null;
   const generoRaw = String(item?.genero || item?.usuario?.genero || item?.atleta?.genero || "").trim().toUpperCase();
   const genero: GeneroAtleta | null = (generoRaw === "MASCULINO" || generoRaw === "FEMININO") ? generoRaw : null;
