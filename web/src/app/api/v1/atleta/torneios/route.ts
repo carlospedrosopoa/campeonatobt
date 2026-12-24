@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth-request";
 import { db } from "@/db";
 import { categorias, esportes, inscricoes, partidas, torneios } from "@/db/schema";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { logosDaLiga, urlFundoLiga } from "@/services/card-liga.service";
 import { categoriaConfigService, tipoParticipacaoEhDupla, tipoParticipacaoEhIndividual } from "@/services/categoria-config.service";
 
 export async function GET(request: NextRequest) {
@@ -19,6 +20,7 @@ export async function GET(request: NextRequest) {
       torneioDataFim: torneios.dataFim,
       torneioLocal: torneios.local,
       torneioStatus: torneios.status,
+      torneioOculto: torneios.oculto,
       torneioBannerUrl: torneios.bannerUrl,
       torneioLogoUrl: torneios.logoUrl,
       torneioSuperCampeonato: torneios.superCampeonato,
@@ -56,6 +58,11 @@ export async function GET(request: NextRequest) {
     )
     .groupBy(torneios.id, esportes.nome, categorias.id)
     .orderBy(desc(torneios.criadoEm));
+
+  const daLiga = await logosDaLiga([...new Set(rows.map((r) => r.torneioId))]);
+  // etapa da Liga sem imagem enviada; a capa de torneio oculto so abre para quem administra
+  const capaDaLiga = (r: (typeof rows)[number]) =>
+    daLiga.has(r.torneioId) && !r.torneioOculto ? `${request.nextUrl.origin}${urlFundoLiga(r.torneioSlug)}?tipo=faixa` : null;
 
   const map = new Map<
     string,
@@ -102,8 +109,8 @@ export async function GET(request: NextRequest) {
         dataFim: r.torneioDataFim,
         local: r.torneioLocal,
         status: r.torneioStatus,
-        bannerUrl: r.torneioBannerUrl ?? null,
-        logoUrl: r.torneioLogoUrl ?? null,
+        bannerUrl: r.torneioBannerUrl || capaDaLiga(r),
+        logoUrl: r.torneioLogoUrl || (daLiga.get(r.torneioId) ?? null),
         superCampeonato: Boolean(r.torneioSuperCampeonato),
         valorPrimeiraInscricao: r.torneioValorPrimeiraInscricao ?? null,
         valorInscricaoAdicional: r.torneioValorInscricaoAdicional ?? null,

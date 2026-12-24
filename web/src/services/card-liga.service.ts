@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { arenas, categorias, ligaEtapas, ligaTemporadas, ligas, torneios } from "@/db/schema";
 import { getAppAtletaUrl } from "@/lib/app-atleta-url";
@@ -33,6 +33,18 @@ export async function fundoLigaUrl(torneio: { id: string; slug: string; template
   if (torneio.templateUrl) return null;
   const [etapa] = await db.select({ id: ligaEtapas.id }).from(ligaEtapas).where(eq(ligaEtapas.torneioId, torneio.id)).limit(1);
   return etapa ? urlFundoLiga(torneio.slug) : null;
+}
+
+/** Logo da liga de cada torneio que e etapa; os outros torneios ficam de fora do mapa. */
+export async function logosDaLiga(torneioIds: string[]) {
+  if (!torneioIds.length) return new Map<string, string | null>();
+  const linhas = await db
+    .select({ torneioId: ligaEtapas.torneioId, logoUrl: ligas.logoUrl })
+    .from(ligaEtapas)
+    .innerJoin(ligaTemporadas, eq(ligaTemporadas.id, ligaEtapas.temporadaId))
+    .innerJoin(ligas, eq(ligas.id, ligaTemporadas.ligaId))
+    .where(inArray(ligaEtapas.torneioId, torneioIds));
+  return new Map(linhas.map((l) => [l.torneioId, l.logoUrl]));
 }
 
 /** O que os cards da etapa mostram; null se o torneio nao e etapa de liga. */

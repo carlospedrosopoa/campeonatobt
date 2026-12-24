@@ -1,3 +1,4 @@
+import { logosDaLiga } from "@/services/card-liga.service";
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -115,6 +116,7 @@ async function torneioQueCobra(torneioId: string) {
     .where(eq(torneios.id, torneioId))
     .limit(1);
   if (!t) throw new ErroCobranca("Torneio não encontrado", 404);
+  if (!t.logoUrl) t.logoUrl = (await logosDaLiga([t.id])).get(t.id) ?? null;
   return t;
 }
 

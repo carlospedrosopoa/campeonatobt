@@ -11,7 +11,7 @@ import {
   type DadosCardPartida,
   type ImagemCard,
 } from "@/lib/match-card-desenho";
-import { desenharDivulgacaoEtapa, desenharFundoLiga } from "@/lib/card-liga-desenho";
+import { desenharCapaLiga, desenharDivulgacaoEtapa, desenharFundoLiga, TAMANHO_CAPA, type TipoCapa } from "@/lib/card-liga-desenho";
 import type { CardLiga } from "@/services/card-liga.service";
 
 // Desenha o card de jogo no servidor com as mesmas funcoes do admin (match-card-desenho.ts).
@@ -57,16 +57,18 @@ async function carregarImagemServidor(url: string): Promise<ImagemCard | null> {
 
 const FONTES_CARD = { titulo: '"Barlow Semi Condensed", Inter, sans-serif', texto: "Manrope, Inter, sans-serif" };
 
-async function desenharCardLiga(liga: CardLiga, tipo: "fundo" | "divulgacao") {
+async function desenharCardLiga(liga: CardLiga, tipo: "fundo" | "divulgacao" | TipoCapa) {
   registrarFontes();
-  const canvas = createCanvas(CARD_W, CARD_H);
+  const capa = tipo === "capa" || tipo === "faixa" ? TAMANHO_CAPA[tipo] : null;
+  const canvas = createCanvas(capa?.w ?? CARD_W, capa?.h ?? CARD_H);
   const ctx = canvas.getContext("2d") as unknown as CanvasRenderingContext2D;
   const [logoLiga, logoArena] = await Promise.all([
     liga.logoLigaUrl ? carregarImagemServidor(liga.logoLigaUrl) : null,
     liga.logoArenaUrl ? carregarImagemServidor(liga.logoArenaUrl) : null,
   ]);
   const fundo = { ...liga.fundo, logoLiga, logoArena };
-  if (tipo === "divulgacao") desenharDivulgacaoEtapa(ctx, fundo, liga.divulgacao, FONTES_CARD);
+  if (tipo === "capa" || tipo === "faixa") desenharCapaLiga(ctx, tipo, fundo, FONTES_CARD);
+  else if (tipo === "divulgacao") desenharDivulgacaoEtapa(ctx, fundo, liga.divulgacao, FONTES_CARD);
   else desenharFundoLiga(ctx, fundo, FONTES_CARD);
   return canvas;
 }
@@ -74,6 +76,11 @@ async function desenharCardLiga(liga: CardLiga, tipo: "fundo" | "divulgacao") {
 /** PNG da etapa da Liga: so o fundo dos outros cards ou a divulgacao completa. */
 export async function gerarCardLigaPng(liga: CardLiga, tipo: "fundo" | "divulgacao") {
   return (await desenharCardLiga(liga, tipo)).encode("png");
+}
+
+/** Capa do torneio que e etapa da Liga, quando ninguem enviou um banner. */
+export async function gerarCapaLigaWebp(liga: CardLiga, tipo: TipoCapa) {
+  return (await desenharCardLiga(liga, tipo)).encode("webp", 88);
 }
 
 /** PNG do card de jogo, no modelo escolhido no torneio (NOVO | CLASSICO). */
