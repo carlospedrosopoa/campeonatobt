@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { gerarCardLigaPng } from "@/lib/card-servidor";
+import { gerarCapaLigaWebp, gerarCardLigaPng } from "@/lib/card-servidor";
 import { requireTournamentAdminBySlug } from "@/lib/torneio-admin-auth";
 import { cardLigaDoTorneio } from "@/services/card-liga.service";
 import { torneiosService } from "@/services/torneios.service";
 
 export const runtime = "nodejs";
 
-/** PNG da etapa da Liga: o fundo dos cards ou, com ?tipo=divulgacao, o card pronto. Etapa oculta: so quem administra. */
+/** Imagem da etapa da Liga: o fundo dos cards; ?tipo=divulgacao, o card pronto; ?tipo=capa ou faixa, a capa do torneio. Etapa oculta: so quem administra. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   try {
     const { slug } = await params;
@@ -19,7 +19,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const liga = await cardLigaDoTorneio(torneio.id);
     if (!liga) return NextResponse.json({ error: "Este torneio não é etapa de uma liga" }, { status: 404 });
 
-    const png = await gerarCardLigaPng(liga, request.nextUrl.searchParams.get("tipo") === "divulgacao" ? "divulgacao" : "fundo");
+    const tipo = request.nextUrl.searchParams.get("tipo");
+    if (tipo === "capa" || tipo === "faixa") {
+      return new NextResponse(new Uint8Array(await gerarCapaLigaWebp(liga, tipo)), {
+        headers: { "Content-Type": "image/webp", "Cache-Control": torneio.oculto ? "private, no-store" : "public, max-age=60, s-maxage=300, stale-while-revalidate=3600" },
+      });
+    }
+    const png = await gerarCardLigaPng(liga, tipo === "divulgacao" ? "divulgacao" : "fundo");
     return new NextResponse(new Uint8Array(png), {
       headers: { "Content-Type": "image/png", "Cache-Control": torneio.oculto ? "private, no-store" : "public, max-age=60" },
     });

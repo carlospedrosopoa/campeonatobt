@@ -8,6 +8,7 @@ import Link from "next/link";
 import { getAppAtletaUrl } from "@/lib/app-atleta-url";
 import { formatarDataOnly } from "@/lib/utils";
 import { ligaDoTorneio } from "@/services/liga-publica.service";
+import { cardLigaDoTorneio } from "@/services/card-liga.service";
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,8 @@ export default async function TorneioDetalhesPage({ params }: PageProps) {
   const podiosCategorias = await torneioResultadosService.listarPodioPorTorneio(torneio.id);
   const apoiadores = await apoiadoresService.listarPorTorneio(torneio.id);
   const liga = await ligaDoTorneio(torneio.id);
+  // etapa da Liga sem banner enviado: a capa leva o escudo da Liga e o logo da arena sede
+  const capaLiga = liga && !torneio.bannerUrl ? await cardLigaDoTorneio(torneio.id) : null;
   const hrefInscricao = getAppAtletaUrl();
 
   function formatarDataHoraCategoria(value: any) {
@@ -46,12 +49,20 @@ export default async function TorneioDetalhesPage({ params }: PageProps) {
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
       {/* Banner Header */}
-      <div className="relative w-full min-h-[300px] md:min-h-[400px] md:aspect-[4/1] bg-slate-900 overflow-hidden group">
+      <div className={`relative w-full min-h-[300px] md:min-h-[400px] bg-slate-900 overflow-hidden group ${capaLiga ? "" : "md:aspect-[4/1]"}`}>
         {torneio.bannerUrl ? (
           <img 
             src={torneio.bannerUrl} 
             alt={torneio.nome}
             className="w-full h-full object-cover opacity-60 group-hover:scale-105 transition-transform duration-700"
+          />
+        ) : capaLiga ? (
+          <div
+            className="absolute inset-0 border-b-8 border-[#f27a1e] bg-[#122b40]"
+            style={{
+              backgroundImage:
+                "linear-gradient(90deg, #122b40 25%, transparent), repeating-linear-gradient(49deg, rgba(255,255,255,.12) 0 3px, transparent 3px 44px), repeating-linear-gradient(-49deg, rgba(255,255,255,.12) 0 3px, transparent 3px 44px)",
+            }}
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-gradient-to-r from-blue-900 to-slate-900">
@@ -59,8 +70,24 @@ export default async function TorneioDetalhesPage({ params }: PageProps) {
           </div>
         )}
         
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-900/90 to-transparent flex flex-col justify-end p-6 md:p-12">
+        <div
+          className={
+            capaLiga
+              ? "relative flex min-h-[300px] flex-col justify-end p-6 pb-10 md:min-h-[400px] md:p-12 md:pb-14"
+              : "absolute inset-0 bg-gradient-to-t from-slate-900/90 to-transparent flex flex-col justify-end p-6 md:p-12"
+          }
+        >
           <div className="container mx-auto">
+            {capaLiga && (
+              <div className="mb-6 flex items-center gap-4">
+                {[capaLiga.logoLigaUrl, capaLiga.logoArenaUrl].map((src, i) =>
+                  src ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={i} src={src} alt={i ? torneio.local : liga?.nome} className="h-28 w-28 rounded-2xl bg-[#f5f2ea] object-contain md:h-40 md:w-40" />
+                  ) : null
+                )}
+              </div>
+            )}
             <div className="inline-block rounded-full bg-orange-500 px-3 py-1 text-xs font-bold text-white mb-4 uppercase tracking-wide">
               {torneio.esporteNome}
             </div>

@@ -44,6 +44,8 @@ type Torneio = {
   logoUrl: string | null;
   templateUrl: string | null;
   templateInscricaoUrl: string | null;
+  /** so vem preenchido quando o torneio e etapa de uma liga */
+  fundoLigaUrl?: string | null;
   organizadorId: string;
   esporteId: string | null;
   esporteNome: string | null;
@@ -798,6 +800,17 @@ export default function AdminEditarDadosTorneioPage() {
               className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-300"
             />
           </div>
+
+          {torneio?.fundoLigaUrl && (
+            <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`${torneio.fundoLigaUrl}?tipo=capa`} alt="Capa automática da etapa" className="aspect-video w-full rounded-lg sm:w-64" />
+              <p className="text-sm text-slate-600">
+                <strong className="block text-slate-900">Esta etapa já tem capa, logo e cards da Liga.</strong>
+                Deixe os campos abaixo vazios para usar esta arte, que acompanha a data e a arena. Uma imagem enviada aqui fica no lugar dela.
+              </p>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             <div className="space-y-2">

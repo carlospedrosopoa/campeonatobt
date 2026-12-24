@@ -232,3 +232,80 @@ export function desenharDivulgacaoEtapa(ctx: CanvasRenderingContext2D, fundo: Da
   ctx.fillStyle = LARANJA_LIGA;
   ctx.fillText(textoCabendo(ctx, `Inscreva-se: ${d.linkInscricao}`, (px) => `700 ${px}px ${fontes.titulo}`, 58, 34, W), X, y + 20);
 }
+
+/** "capa" (16:9) para as listas do site; "faixa" (baixa e larga) para o app, que corta as bordas. */
+export const TAMANHO_CAPA = { capa: { w: 1600, h: 900 }, faixa: { w: 1800, h: 540 } } as const;
+export type TipoCapa = keyof typeof TAMANHO_CAPA;
+
+/** Capa do torneio: escudo da Liga no papel, a esquerda; arena, etapa e data no azul, a direita. */
+export function desenharCapaLiga(ctx: CanvasRenderingContext2D, tipo: TipoCapa, d: DadosFundoLiga, fontes: FontesCard) {
+  const { w, h } = TAMANHO_CAPA[tipo];
+  const alta = tipo === "capa";
+  // medidas: escudo, divisa, coluna de texto e logo da arena
+  const m = alta
+    ? { escudo: 560, ex: 34, divisa: 650, x: 740, fim: w - 70, logo: 260, topo: 190, linha1: 610, linha2: 712 }
+    : { escudo: 380, ex: 180, divisa: 630, x: 700, fim: w - 190, logo: 200, topo: 88, linha1: 354, linha2: 426 };
+  const corte = h * 0.13;
+  const azul = (dx: number) => {
+    ctx.beginPath();
+    ctx.moveTo(m.divisa + corte / 2 + dx, 0);
+    ctx.lineTo(w, 0);
+    ctx.lineTo(w, h);
+    ctx.lineTo(m.divisa - corte / 2 + dx, h);
+    ctx.closePath();
+  };
+  ctx.fillStyle = PAPEL;
+  ctx.fillRect(0, 0, w, h);
+  azul(-22);
+  ctx.fillStyle = LARANJA_LIGA;
+  ctx.fill();
+  azul(0);
+  ctx.fillStyle = AZUL;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  const g = ctx.createLinearGradient(m.divisa + 200, 0, w, 0);
+  g.addColorStop(0, "rgba(255,255,255,0)");
+  g.addColorStop(1, "rgba(255,255,255,0.12)");
+  ctx.strokeStyle = g;
+  ctx.lineWidth = 7;
+  for (let x = -h; x < w + h; x += 92) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + h * 0.87, h);
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x - h * 0.87, h);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  if (d.logoLiga) ctx.drawImage(d.logoLiga, m.ex, (h - m.escudo) / 2, m.escudo, m.escudo);
+
+  const titulo = (px: number) => `700 ${px}px ${fontes.titulo}`;
+  ctx.textBaseline = "middle";
+  let tx = m.x;
+  if (d.logoArena) {
+    const e = Math.max(m.logo / d.logoArena.width, m.logo / d.logoArena.height);
+    const lw = d.logoArena.width * e;
+    const lh = d.logoArena.height * e;
+    ctx.save();
+    caminhoArredondado(ctx, m.x, m.topo, m.logo, m.logo, m.logo * 0.15);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.clip();
+    ctx.drawImage(d.logoArena, m.x + (m.logo - lw) / 2, m.topo + (m.logo - lh) / 2, lw, lh);
+    ctx.restore();
+    tx += m.logo + m.logo * 0.18;
+  }
+  ctx.textAlign = "left";
+  ctx.fillStyle = LARANJA_LIGA;
+  ctx.fillText(textoCabendo(ctx, `${d.etapa}ª ETAPA`, titulo, m.logo * 0.6, 40, m.fim - tx), tx, m.topo + m.logo * (d.nivel ? 0.3 : 0.5));
+  if (d.nivel) {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(textoCabendo(ctx, `CATEGORIA ${d.nivel}`, titulo, m.logo * 0.37, 30, m.fim - tx), tx, m.topo + m.logo * 0.8);
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(textoCabendo(ctx, d.arena, titulo, alta ? 96 : 70, 40, m.fim - m.x), m.x, m.linha1);
+  ctx.fillStyle = LARANJA_LIGA;
+  ctx.fillText(textoCabendo(ctx, d.semData ? mesAno(d.dias[0]) : textoDias(d.dias), titulo, alta ? 84 : 64, 36, m.fim - m.x), m.x, m.linha2);
+}
