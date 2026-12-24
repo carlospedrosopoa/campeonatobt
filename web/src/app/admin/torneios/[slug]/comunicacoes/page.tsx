@@ -274,7 +274,7 @@ export default function AdminTorneioComunicacoesPage() {
                 />
                 <div>
                   <div className="text-sm font-semibold text-slate-900">Enviar no WhatsApp</div>
-                  <div className="text-xs text-slate-600">Usa a integração existente com o Gzappy.</div>
+                  <div className="text-xs text-slate-600">Enviado para o WhatsApp de cada atleta.</div>
                 </div>
               </label>
 

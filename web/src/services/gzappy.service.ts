@@ -1,4 +1,5 @@
 import { gzappyConfigService } from "@/services/gzappy-config.service";
+import { enviarTextoPongzap, pongzapConfig } from "@/services/pongzap.service";
 
 export type EnviarMensagemGzappyParams = {
   destinatario: string;
@@ -28,10 +29,12 @@ export function numeroGzappyValidoParaEnvio(telefoneFormatado: string) {
   return false;
 }
 
+/** Envia pelo PongZap quando ele esta configurado no servidor; o Gzappy antigo so vale enquanto nao estiver. */
 export async function enviarMensagemGzappy(params: EnviarMensagemGzappyParams) {
   const config = await gzappyConfigService.obter();
+  const pongzap = pongzapConfig();
   const apiKey = (config.apiKey || process.env.GZAPPY_API_KEY || "").trim();
-  if (!config.ativo || !apiKey) return { ok: false, skipped: true as const };
+  if (!config.ativo || (!pongzap && !apiKey)) return { ok: false, skipped: true as const };
 
   const destinatario = formatarNumeroGzappy(params.destinatario);
   if (!destinatario) return { ok: false, skipped: true as const };
@@ -41,6 +44,13 @@ export async function enviarMensagemGzappy(params: EnviarMensagemGzappyParams) {
       destinatarioFormatado: destinatario,
     });
     return { ok: false, skipped: true as const, motivo: "numero_invalido_ou_nao_brasileiro", destinatario };
+  }
+
+  if (pongzap) {
+    const r = await enviarTextoPongzap({ ...pongzap, telefone: destinatario, texto: params.mensagem });
+    return r.ok
+      ? { ok: true, skipped: false as const, data: r.data }
+      : { ok: false, skipped: false as const, status: r.status, data: null, erroPreview: r.erro };
   }
 
   const payload = { phone: destinatario, message: params.mensagem };

@@ -9,6 +9,8 @@ type GzappyConfig = {
   apiKey: string | null;
   instanceId: string | null;
   whatsappArbitragem: string | null;
+  /** chave e numero do PongZap cadastrados no servidor */
+  pongzap?: boolean;
 };
 
 export default function AdminConfiguracoesPage() {
@@ -96,8 +98,12 @@ export default function AdminConfiguracoesPage() {
       <div className="rounded-xl bg-white border border-slate-100 shadow-sm p-6 space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Gzappy (WhatsApp)</h2>
-            <p className="text-sm text-slate-600">Configura o envio de mensagens para arbitragem via Gzappy.</p>
+            <h2 className="text-lg font-bold text-slate-900">WhatsApp</h2>
+            <p className="text-sm text-slate-600">
+              {config.pongzap
+                ? "Avisos enviados pelo PongZap. A chave e o número ficam no servidor."
+                : "O PongZap ainda não está configurado no servidor: os envios seguem pelo Gzappy antigo."}
+            </p>
           </div>
           <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700">
             <input
@@ -111,8 +117,10 @@ export default function AdminConfiguracoesPage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {config.pongzap ? null : (
+          <>
           <label className="space-y-1">
-            <div className="text-sm font-medium text-slate-700">JWT Token (API Key)</div>
+            <div className="text-sm font-medium text-slate-700">Chave do Gzappy</div>
             <div className="relative">
               <input
                 type={mostrarApiKey ? "text" : "password"}
@@ -144,6 +152,8 @@ export default function AdminConfiguracoesPage() {
               placeholder="Somente para identificação"
             />
           </label>
+          </>
+          )}
 
           <label className="space-y-1 md:col-span-2">
             <div className="text-sm font-medium text-slate-700">WhatsApp da Arbitragem</div>

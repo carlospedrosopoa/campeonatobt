@@ -174,7 +174,7 @@ export async function POST(request: NextRequest) {
           skipped: false,
           status: Number((r as any).status) || 500,
           data: (r as any).data,
-          erro: "Falha no envio via Gzappy.",
+          erro: "Falha no envio pelo WhatsApp.",
         };
         statusResposta = "FALHA";
       }

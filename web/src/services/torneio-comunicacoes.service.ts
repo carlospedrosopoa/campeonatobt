@@ -177,7 +177,7 @@ function montarMensagemWhatsapp(params: { torneioNome: string; titulo?: string |
   return `*${torneioNome}*\n\n${mensagem}`;
 }
 
-/** O que o Gzappy respondeu, curto e sem o numero do atleta. */
+/** O que o provedor respondeu, curto e sem o numero do atleta. */
 function motivoDaFalha(motivo: unknown) {
   if (!motivo) return "";
   return (typeof motivo === "string" ? motivo : JSON.stringify(motivo)).replace(/\d{8,}/g, "***").slice(0, 200);
@@ -205,7 +205,7 @@ async function enviarWhatsappParaDestinatarios(params: {
           usuarioId: destinatario.usuarioId,
           status: "FALHA",
           erro: result.skipped
-            ? "Envio não realizado pelo Gzappy."
+            ? "Envio de WhatsApp desligado ou número inválido."
             : [`Falha no envio (${result.status ?? "erro"})`, motivoDaFalha(result.erroPreview)].filter(Boolean).join(": "),
         };
       } catch (error: any) {
