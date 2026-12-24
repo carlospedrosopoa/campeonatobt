@@ -32,7 +32,7 @@ type Inscrito = {
   status: string;
   equipe: {
     nome: string | null;
-    atletas: { id: string; nome: string; email: string; fotoUrl?: string | null }[];
+    atletas: { id: string; nome: string; fotoUrl?: string | null }[];
   };
 };
 
