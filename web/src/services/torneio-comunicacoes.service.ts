@@ -59,7 +59,7 @@ function extrairPlayCandidate(item: any): PlayCandidate | null {
   const playnaquadraAtletaId = String(item?.id || item?._id || item?.atletaId || item?.usuarioId || "").trim() || null;
   const nome = String(item?.nome || item?.usuario?.nome || item?.atleta?.nome || "").trim();
   const email = normalizarEmail(item?.email || item?.usuario?.email || item?.atleta?.email || "");
-  const telefone = String(item?.telefone || item?.usuario?.telefone || item?.atleta?.telefone || "").trim() || null;
+  const telefone = String(item?.telefone || item?.fone || item?.usuario?.telefone || item?.atleta?.telefone || item?.atleta?.fone || "").trim() || null;
 
   if (!playnaquadraAtletaId && !nome && !email) return null;
 
@@ -114,7 +114,8 @@ async function enriquecerDestinatariosComTelefonePlay(destinatarios: Destinatari
         const unique = new Map<string, PlayCandidate>();
         for (const candidate of candidates) {
           const key = String(candidate.playnaquadraAtletaId || candidate.email || candidate.nome || "").trim();
-          if (!key || unique.has(key)) continue;
+          // o mesmo atleta pode vir sem telefone de uma consulta e com telefone de outra
+          if (!key || (unique.has(key) && (unique.get(key)!.telefone || !candidate.telefone))) continue;
           unique.set(key, candidate);
         }
 
@@ -176,6 +177,12 @@ function montarMensagemWhatsapp(params: { torneioNome: string; titulo?: string |
   return `*${torneioNome}*\n\n${mensagem}`;
 }
 
+/** O que o provedor respondeu, curto e sem o numero do atleta. */
+function motivoDaFalha(motivo: unknown) {
+  if (!motivo) return "";
+  return (typeof motivo === "string" ? motivo : JSON.stringify(motivo)).replace(/\d{8,}/g, "***").slice(0, 200);
+}
+
 async function enviarWhatsappParaDestinatarios(params: {
   mensagemWhatsapp: string;
   destinatarios: Array<{ usuarioId: string; telefone: string | null }>;
@@ -197,7 +204,9 @@ async function enviarWhatsappParaDestinatarios(params: {
         return {
           usuarioId: destinatario.usuarioId,
           status: "FALHA",
-          erro: result.skipped ? "Envio não realizado pelo Gzappy." : `Falha no envio (${result.status ?? "erro"})`,
+          erro: result.skipped
+            ? "Envio de WhatsApp desligado ou número inválido."
+            : [`Falha no envio (${result.status ?? "erro"})`, motivoDaFalha(result.erroPreview)].filter(Boolean).join(": "),
         };
       } catch (error: any) {
         return {

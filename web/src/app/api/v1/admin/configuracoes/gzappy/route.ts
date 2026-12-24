@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { gzappyConfigService } from "@/services/gzappy-config.service";
+import { pongzapConfig } from "@/services/pongzap.service";
 
 function isAdmin(perfil?: string) {
   return perfil === "ADMIN";
@@ -11,7 +12,7 @@ export async function GET() {
   const perfil = session?.user?.perfil as string | undefined;
   if (!isAdmin(perfil)) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   const config = await gzappyConfigService.obter();
-  return NextResponse.json(config, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ ...config, pongzap: Boolean(pongzapConfig()) }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function PUT(request: NextRequest) {
@@ -27,6 +28,6 @@ export async function PUT(request: NextRequest) {
 
   await gzappyConfigService.salvar({ ativo, apiKey, instanceId, whatsappArbitragem });
   const config = await gzappyConfigService.obter();
-  return NextResponse.json(config, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ ...config, pongzap: Boolean(pongzapConfig()) }, { headers: { "Cache-Control": "no-store" } });
 }
 
