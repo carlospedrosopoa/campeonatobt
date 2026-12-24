@@ -1,5 +1,6 @@
 "use client";
 
+import { rotuloQuadra } from "@/lib/quadra";
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -1014,7 +1015,7 @@ export default function AdminCategoriaJogosPage() {
     const dia = dataValida
       ? dataValida.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" })
       : null;
-    const local = p.arenaNome ? `${p.arenaNome}${p.quadra ? ` · Q${p.quadra}` : ""}` : p.quadra ? `Quadra ${p.quadra}` : null;
+    const local = p.arenaNome ? `${p.arenaNome}${p.quadra ? ` · Q${p.quadra.replace(/^quadra\s*/i, "")}` : ""}` : rotuloQuadra(p.quadra);
 
     const linhaEquipe = (lado: "A" | "B") => {
       const venceu = lado === "A" ? venceuA : venceuB;
@@ -2477,7 +2478,7 @@ export default function AdminCategoriaJogosPage() {
             .join(" · ");
           const localPartida = [
             partida.arenaNome,
-            partida.quadra ? `Quadra ${partida.quadra}` : null,
+            rotuloQuadra(partida.quadra),
             partida.dataHorario ? formatDataHora(partida.dataHorario) : null,
           ]
             .filter(Boolean)

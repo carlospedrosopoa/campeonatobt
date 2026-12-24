@@ -1,5 +1,6 @@
 "use client";
 
+import { rotuloQuadra } from "@/lib/quadra";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
@@ -100,7 +101,8 @@ function resumoAgenda(p: Partida) {
       );
     }
   }
-  if (p.quadra) partes.push(`Quadra ${p.quadra}`);
+  const quadra = rotuloQuadra(p.quadra);
+  if (quadra) partes.push(quadra);
   if (p.arenaNome) partes.push(p.arenaNome);
   return partes.join(" · ");
 }

@@ -196,14 +196,17 @@ export default function AdminCategoriaInscricoesPage() {
     return indice === 0;
   }
 
+  // com prazo de pagamento, so entra em card quem ja tem a vaga garantida
+  const podeDivulgar = (inscricao: Inscricao) => !vagaPrazoHoras || inscricao.status === "APROVADA";
   const inscricoesParaDivulgacao = useMemo(() => {
     return inscricoes.filter(
       (inscricao) =>
+        podeDivulgar(inscricao) &&
         inscricao.status !== "RECUSADA" &&
         inscricao.status !== "FILA_ESPERA" &&
         inscricao.status !== "CANCELADA"
     );
-  }, [inscricoes]);
+  }, [inscricoes, vagaPrazoHoras]);
 
   async function carregar() {
     try {
@@ -271,6 +274,7 @@ export default function AdminCategoriaInscricoesPage() {
   }
 
   async function gerarCardInscricao(i: Inscricao) {
+    if (!podeDivulgar(i)) return;
     try {
       setErro(null);
       const result = await gerarCardInscricaoAdmin({
@@ -389,7 +393,7 @@ export default function AdminCategoriaInscricoesPage() {
         .filter((dupla) => dupla.nome);
 
       if (duplas.length === 0) {
-        throw new Error("Nenhuma dupla disponível para gerar o card de divulgação");
+        throw new Error(vagaPrazoHoras ? "Ainda não há dupla com vaga garantida. O card mostra só quem já garantiu a vaga." : "Nenhuma dupla disponível para gerar o card de divulgação");
       }
 
       setErro(null);
@@ -853,6 +857,7 @@ export default function AdminCategoriaInscricoesPage() {
                 type="button"
                 onClick={() => void gerarCardDivulgacaoInscritos()}
                 disabled={gerandoCardDivulgacao}
+                title={vagaPrazoHoras ? "Mostra só as duplas com vaga garantida" : undefined}
                 className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium ${
                   gerandoCardDivulgacao ? "bg-slate-300 text-slate-600 cursor-not-allowed" : "bg-orange-500 text-white hover:bg-orange-600"
                 }`}
@@ -1461,8 +1466,9 @@ export default function AdminCategoriaInscricoesPage() {
                 <button
                   type="button"
                   onClick={() => void gerarCardInscricao(i)}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700"
-                  title="Gerar card da inscrição"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={!podeDivulgar(i)}
+                  title={podeDivulgar(i) ? "Gerar card da inscrição" : "O card sai quando a vaga estiver garantida"}
                 >
                   <ImageIcon className="h-4 w-4" />
                   Card
@@ -1603,8 +1609,9 @@ export default function AdminCategoriaInscricoesPage() {
                       <button
                         type="button"
                         onClick={() => void gerarCardInscricao(i)}
-                        className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                        title="Gerar card da inscrição"
+                        className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        disabled={!podeDivulgar(i)}
+                        title={podeDivulgar(i) ? "Gerar card da inscrição" : "O card sai quando a vaga estiver garantida"}
                       >
                         <ImageIcon className="h-4 w-4" />
                         Card

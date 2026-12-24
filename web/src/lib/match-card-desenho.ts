@@ -1,6 +1,8 @@
 // Desenho dos cards de jogo, sem depender do navegador: o admin desenha num <canvas> (match-card-client.ts)
 // e a rota publica do card desenha no servidor com @napi-rs/canvas. Os dois passam pelas mesmas funcoes daqui.
 
+import { rotuloQuadra } from "@/lib/quadra";
+
 export type PartidaCardInfo = {
   id: string;
   fase?: string | null;
@@ -529,7 +531,7 @@ export async function desenharCardPartidaNovo(ctx: CanvasRenderingContext2D, par
 
   const data = partida.dataHorario ? new Date(partida.dataHorario) : null;
   const dataValida = data && !Number.isNaN(data.getTime()) ? data : null;
-  const local = [partida.quadra ? `Quadra ${partida.quadra}` : null, partida.arenaNome || null].filter(Boolean).join(" · ");
+  const local = [rotuloQuadra(partida.quadra), partida.arenaNome || null].filter(Boolean).join(" · ");
 
   const margemX = 90;
   const larguraUtil = CARD_W - margemX * 2;
@@ -552,7 +554,7 @@ export async function desenharCardPartidaNovo(ctx: CanvasRenderingContext2D, par
     } else if (!params.superCampeonato) {
       // torneio normal nao tem horario dos jogos: so a arena, quando houver
       titulo = partida.arenaNome || "";
-      subtitulo = partida.quadra ? `Quadra ${partida.quadra}` : "";
+      subtitulo = rotuloQuadra(partida.quadra) ?? "";
     } else if (dataValida) {
       const dia = dataValida
         .toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short" })
