@@ -135,9 +135,8 @@ function toThreadId(input: AgentInput) {
   const channel = input.channel || "whatsapp";
   const explicitThread = sanitizeThreadKey(input.threadId);
   if (explicitThread) {
-    if (explicitThread.startsWith("webchat:") || explicitThread.startsWith("gzappy:")) {
-      return explicitThread;
-    }
+    // cada canal so abre as proprias conversas: o chat do site nao pode apontar para uma do WhatsApp
+    if (explicitThread.startsWith(channel === "webchat" ? "webchat:" : "gzappy:")) return explicitThread;
     return `${channel}:${explicitThread}`;
   }
   if (channel === "webchat") return `webchat:${crypto.randomUUID()}`;
@@ -1061,7 +1060,11 @@ function buildPartnerReplyFromToolResult(result: ToolResult): string | null {
   }
 
   if (result.status === "ambiguous" && optionsText) {
-    return `Encontrei estas opcoes de parceiro:\n${optionsText}\nVoce pode responder com o numero da opcao, com o email exibido, com o final do WhatsApp ou com o nome completo para eu confirmar qual deles voce quer escolher.`;
+    const comContatos = Boolean((result.data?.candidates as { email?: string | null }[] | undefined)?.some((c) => c.email));
+    const comoEscolher = comContatos
+      ? "com o numero da opcao, com o email exibido, com o final do WhatsApp ou com o nome completo"
+      : "com o numero da opcao";
+    return `Encontrei estas opcoes de parceiro:\n${optionsText}\nVoce pode responder ${comoEscolher} para eu confirmar qual deles voce quer escolher.`;
   }
 
   if (result.status === "found_on_play_only" && optionsText) {

@@ -346,29 +346,15 @@ export async function POST(request: NextRequest) {
       : null;
     console.log("[gzappy:webhook] outbound_resultado", outbound);
 
+    // endereco aberto: quem chama so recebe a confirmacao. A resposta com dados do atleta vai pelo WhatsApp dele
     return NextResponse.json(
-      {
-        ok: true,
-        inbound: {
-          messageId: inbound.messageId,
-          whatsapp: inbound.whatsapp,
-          contactName: inbound.contactName,
-        },
-        agent: {
-          ok: agentResult.ok,
-          threadId: agentResult.threadId,
-          replyText: agentResult.replyText,
-          usedTools: agentResult.usedTools,
-          toolResults: agentResult.toolResults,
-        },
-        outbound,
-      },
+      { ok: true, messageId: inbound.messageId },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   } catch (error: any) {
     console.error("Erro no webhook do Gzappy:", error);
     return NextResponse.json(
-      { ok: false, error: error?.message || "Erro interno do servidor" },
+      { ok: false, error: "Erro interno do servidor" },
       { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }

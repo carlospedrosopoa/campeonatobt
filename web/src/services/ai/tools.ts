@@ -2076,7 +2076,33 @@ async function createTournamentRegistration(args: CreateTournamentRegistrationAr
   }
 }
 
+const CAMPOS_DE_CONTATO = /^(email|telefone|whatsapp|whatsappSuffix|telefoneMasked|athleteEmail|athletePhone|partnerWhatsapp|identityHint|playnaquadraAtletaId)$/;
+
+/**
+ * O chat do site e aberto e a identidade e so digitada: nenhum contato de atleta pode chegar ao navegador nem ao
+ * modelo. Sobra o email mascarado, para diferenciar homonimos; a escolha e feita pelo numero da opcao (id).
+ */
+export function ocultarContatos(valor: unknown, campo = ""): unknown {
+  if (campo === "pix") return valor; // chave Pix da organizacao: publica, e o copia e cola nao pode mudar
+  if (CAMPOS_DE_CONTATO.test(campo)) return null;
+  if (typeof valor === "string") {
+    return valor
+      .replace(/([A-Z0-9._%+-]{1,2})[A-Z0-9._%+-]*@([A-Z0-9.-]+\.[A-Z]{2,})/gi, "$1***@$2")
+      .replace(/ \(final do WhatsApp: \d+\)| \| final do WhatsApp: \d+/g, "");
+  }
+  if (Array.isArray(valor)) return valor.map((item) => ocultarContatos(item));
+  if (valor && typeof valor === "object" && !(valor instanceof Date)) {
+    return Object.fromEntries(Object.entries(valor).map(([chave, item]) => [chave, ocultarContatos(item, chave)]));
+  }
+  return valor;
+}
+
 export async function executeAiTool(name: string, rawArgs: string, context: ToolExecutionContext): Promise<ToolResult> {
+  const result = await executarFerramenta(name, rawArgs, context);
+  return context.channel === "webchat" ? (ocultarContatos(result) as ToolResult) : result;
+}
+
+async function executarFerramenta(name: string, rawArgs: string, context: ToolExecutionContext): Promise<ToolResult> {
   switch (name as AiToolName) {
     case "check_player_registration":
       return await checkPlayerRegistration(parseArgs<CheckPlayerRegistrationArgs>(rawArgs), context);

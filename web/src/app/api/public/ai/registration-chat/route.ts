@@ -137,7 +137,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error("Erro no atendimento virtual publico:", error);
     return NextResponse.json(
-      { ok: false, error: error?.message || "Erro interno do servidor" },
+      { ok: false, error: "Erro interno do servidor" },
       { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
