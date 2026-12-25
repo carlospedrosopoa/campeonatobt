@@ -27,11 +27,11 @@ export function LigaIdealizador() {
       />
       <div className="p-5 sm:p-8">
         <p className="text-xl font-bold leading-snug text-[#0c2340] sm:text-2xl">
-          Eu sou o Carlão, idealizador e desenvolvedor do ecossistema Play Na Quadra.
+          Carlão é o idealizador e desenvolvedor do ecossistema Play Na Quadra.
         </p>
         <p className="mt-3 text-slate-700">São sistemas que trabalham juntos: a gestão das arenas, os torneios e o aplicativo do atleta.</p>
         <p className="mt-3 text-slate-700">
-          Agora estou lançando a Liga Play Na Quadra. A primeira edição acontece em arenas clientes do Play Na Quadra no litoral norte gaúcho.
+          Agora, Carlão lança a Liga Play Na Quadra. A primeira edição acontece em arenas clientes do Play Na Quadra no litoral norte gaúcho.
         </p>
         <ul className="mt-6 space-y-3">
           {CREDENCIAIS.map((c) => (
