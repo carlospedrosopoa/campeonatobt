@@ -16,6 +16,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/public/torneios/*/categorias/*/partidas/*/card": FONTES_CARD,
     "/api/v1/torneios/*/card-liga": FONTES_CARD,
+    "/api/public/ligas/*/capa": FONTES_CARD,
   },
   images: {
     remotePatterns: [

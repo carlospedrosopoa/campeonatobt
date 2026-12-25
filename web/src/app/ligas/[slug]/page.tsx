@@ -19,6 +19,13 @@ async function ligaDaPagina({ params, searchParams }: Props) {
   return buscar(slug, typeof previa === "string" ? previa : undefined);
 }
 
+/** Quem busca a imagem do link e o WhatsApp, de fora: o endereco vai completo e, na previa, com a chave. */
+async function urlDaCapa({ params, searchParams }: Props) {
+  const [{ slug }, { previa }] = await Promise.all([params, searchParams]);
+  const chave = typeof previa === "string" ? `?previa=${encodeURIComponent(previa)}` : "";
+  return `https://torneios.playnaquadra.com.br/api/public/ligas/${slug}/capa${chave}`;
+}
+
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const liga = await ligaDaPagina(props);
   if (!liga) return {};
@@ -27,12 +34,12 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     title: `${liga.nome} | Play Na Quadra`,
     description,
     robots: liga.previa ? { index: false, follow: false } : undefined,
-    openGraph: { title: liga.nome, description, images: liga.logoUrl ? [liga.logoUrl] : undefined },
+    openGraph: { title: liga.nome, description, images: [{ url: await urlDaCapa(props), width: 1200, height: 630 }] },
   };
 }
 
 const SITUACAO: Record<SituacaoEtapa, { rotulo: string; classe: string }> = {
-  EM_BREVE: { rotulo: "Em breve", classe: "bg-slate-100 text-slate-600" },
+  EM_BREVE: { rotulo: "Inscrições em breve", classe: "bg-slate-100 text-slate-600" },
   INSCRICOES: { rotulo: "Inscrições abertas", classe: "bg-green-100 text-green-800" },
   ACONTECENDO: { rotulo: "Em andamento", classe: "bg-blue-100 text-blue-800" },
   ENCERRADA: { rotulo: "Encerrada", classe: "bg-slate-100 text-slate-600" },
@@ -57,7 +64,7 @@ function CardEtapa({ etapa, hrefApp }: { etapa: EtapaPublica; hrefApp: string })
   const s = SITUACAO[etapa.situacao];
   return (
     <article className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-      <div className="flex gap-4">
+      <div className="flex gap-4 lg:flex-col">
         <LogoArena nome={etapa.arena} logoUrl={etapa.arenaLogoUrl} className="h-24 w-24 sm:h-32 sm:w-32" />
         <div className="min-w-0 flex-1">
           <span className={cn("inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold", s.classe)}>{s.rotulo}</span>
@@ -120,7 +127,7 @@ function Calendario({ etapas, hrefApp }: { etapas: EtapaPublica[]; hrefApp: stri
               · {[...new Set(g.torneios.flatMap((e) => e.dias.map((d) => d.slice(0, 7))))].sort().map(mesAno).join(" e ")}
             </span>
           </h3>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className={cn("grid gap-4 md:grid-cols-2", g.torneios.length > 2 && "lg:grid-cols-3")}>
             {g.torneios.map((e) => (
               <CardEtapa key={e.id} etapa={e} hrefApp={hrefApp} />
             ))}
@@ -202,11 +209,19 @@ export default async function LigaPublicaPage(props: Props) {
   const proximas = futuras.filter((e) => e.temporadaId === proxima.temporadaId && e.numero === proxima.numero);
   const mesmaData = proximas.every((e) => textoQuando(e) === textoQuando(proxima));
   const temInscricao = etapas.some((e) => e.situacao === "INSCRICOES");
+  const nadaAberto = etapas.every((e) => e.situacao === "EM_BREVE" || e.situacao === "CANCELADA");
+  // antes da primeira etapa a tabela viria vazia: so as regras aparecem
+  const temPontos = Boolean(liga.ranking?.categorias.some((c) => c.permanente.length > 0));
   const temporadas = [...liga.temporadas].reverse();
   const arenas = [...new Map(etapas.map((e) => [e.arena.toLowerCase(), e])).values()];
 
   const passosApp = [
-    { titulo: "Inscrição", texto: "Escolha a etapa, a categoria e a modalidade, confirme sua dupla e garanta a vaga." },
+    {
+      titulo: "Inscrição",
+      texto: liga.prazoVagaHoras
+        ? `Escolha a etapa, a categoria e a modalidade e informe sua dupla. A vaga fica garantida quando um dos dois paga, em até ${liga.prazoVagaHoras} horas. Com as vagas preenchidas, sua dupla entra na lista de espera e só paga se for chamada.`
+        : "Escolha a etapa, a categoria e a modalidade, confirme sua dupla e garanta a vaga.",
+    },
     { titulo: "Seus jogos", texto: "Consulte sua chave, os adversários, o horário previsto e a quadra." },
     ...(liga.atletaInformaPlacar
       ? [{ titulo: "Placar", texto: "Ao sair da quadra, você mesmo informa o placar, e a classificação da chave é atualizada." }]
@@ -224,8 +239,8 @@ export default async function LigaPublicaPage(props: Props) {
     { id: "calendario", nome: "Calendário" },
     ...(liga.ranking?.categorias.length
       ? [
-          { id: "ranking", nome: "Ranking" },
-          { id: "como-funciona", nome: "Como funciona" },
+          ...(temPontos ? [{ id: "ranking", nome: "Ranking" }] : []),
+          { id: "como-funciona", nome: temPontos ? "Como funciona" : "Ranking" },
         ]
       : []),
     { id: "participar", nome: "Como participar" },
@@ -236,7 +251,7 @@ export default async function LigaPublicaPage(props: Props) {
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {liga.previa && (
         <p className="bg-amber-100 px-4 py-3 text-center text-sm text-amber-950">
-          <strong>Prévia.</strong> Só quem tem este link vê a página. Ela fica pública quando a primeira etapa for publicada.
+          <strong>Prévia.</strong> Só quem tem este link vê a página. Para abrir a todos, use o botão "Publicar página" na tela da liga.
         </p>
       )}
       <header className="bg-[#0c2340] text-white">
@@ -262,6 +277,11 @@ export default async function LigaPublicaPage(props: Props) {
                 ))}
               </ul>
             </div>
+          )}
+          {nadaAberto && (
+            <p className="mt-6 max-w-2xl text-slate-200">
+              <strong className="text-white">Inscrições em breve.</strong> Elas serão feitas pelo aplicativo do atleta. Enquanto isso, confira as datas e como a Liga funciona.
+            </p>
           )}
           <a
             href={temInscricao ? hrefApp : "#calendario"}
@@ -308,12 +328,19 @@ export default async function LigaPublicaPage(props: Props) {
 
         {liga.ranking && liga.ranking.categorias.length > 0 && (
           <>
-            <section id="ranking" className="scroll-mt-20">
-              <Titulo>Ranking individual</Titulo>
-              <LigaRanking ranking={liga.ranking} />
-            </section>
+            {temPontos && (
+              <section id="ranking" className="scroll-mt-20">
+                <Titulo>Ranking individual</Titulo>
+                <LigaRanking ranking={liga.ranking} />
+              </section>
+            )}
             <section id="como-funciona" className="scroll-mt-20">
               <Titulo>Como funciona o ranking</Titulo>
+              {!temPontos && (
+                <p className="mb-6 max-w-prose text-slate-700">
+                  A classificação aparece aqui depois da primeira etapa, com um ranking para cada categoria: {liga.ranking.categorias.map((c) => c.nome).join(", ")}.
+                </p>
+              )}
               <ComoFunciona ranking={liga.ranking} />
             </section>
           </>
@@ -324,7 +351,9 @@ export default async function LigaPublicaPage(props: Props) {
           <div className="grid gap-8 lg:grid-cols-2">
             <div>
               <p className="max-w-prose text-slate-700">
-                Tudo é feito pelo aplicativo do atleta.
+                {nadaAberto
+                  ? "As inscrições ainda não abriram. Quando abrirem, tudo será feito pelo aplicativo do atleta, e você já pode deixar seu cadastro pronto."
+                  : "Tudo é feito pelo aplicativo do atleta."}
                 {liga.limiteDuplas ? ` Cada modalidade tem no máximo ${liga.limiteDuplas} duplas, para você não passar o dia esperando para jogar.` : ""}
               </p>
               <dl className="mt-5 space-y-4">
@@ -366,7 +395,7 @@ export default async function LigaPublicaPage(props: Props) {
 
         <section id="arenas" className="scroll-mt-20">
           <Titulo>Arenas da Liga</Titulo>
-          <ul className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-5">
+          <ul className={cn("grid grid-cols-2 gap-6 sm:grid-cols-3", arenas.length === 4 ? "sm:grid-cols-4" : "lg:grid-cols-5")}>
             {arenas.map((a) => (
               <li key={a.arena} className="text-center">
                 <LogoArena nome={a.arena} logoUrl={a.arenaLogoUrl} className="mx-auto h-28 w-28" />

@@ -24,6 +24,10 @@ const LOGO_NO_CARD: Record<string, string> = {
   "https://storage.googleapis.com/my-image-database-bucket/points/1c858d71-d340-4ee8-bcfd-a2a11a7cd0d0.jpeg": `https://${SITE}/logos/arena-bt-osorio-claro.png`,
 };
 
+export function logoNoCard(url: string) {
+  return LOGO_NO_CARD[url] ?? url;
+}
+
 export function urlFundoLiga(slug: string) {
   return `/api/v1/torneios/${slug}/card-liga`;
 }
@@ -103,7 +107,7 @@ export async function cardLigaDoTorneio(torneioId: string): Promise<CardLiga | n
 
   return {
     logoLigaUrl: t.logoLiga,
-    logoArenaUrl: logoArena && (LOGO_NO_CARD[logoArena] ?? logoArena),
+    logoArenaUrl: logoArena && logoNoCard(logoArena),
     fundo: {
       arena: t.local.trim(),
       etapa: numerarEtapas(daTemporada).find((e) => e.torneioId === torneioId)?.numero ?? 1,

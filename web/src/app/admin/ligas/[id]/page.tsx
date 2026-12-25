@@ -3,7 +3,7 @@
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { CalendarDays, Copy, Download, ExternalLink, Flag, MapPin, Medal, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, Copy, Download, ExternalLink, EyeOff, Flag, Globe, MapPin, Medal, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Alert, Badge, Button, buttonClass, Card, CardHeader, EmptyState, LinkButton, PageHeader, TorneioStatusBadge } from "@/components/admin/ui";
 import { GerarEtapa, modelosDaProximaEtapa } from "@/components/admin/ligas/gerar-etapa";
 import { LigaForm, repasseParaForm, type OpcaoRanking } from "@/components/admin/ligas/liga-form";
@@ -46,6 +46,7 @@ type Liga = {
   rankingId: string | null;
   ranking: string | null;
   repasse: Repasse | null;
+  publicada: boolean;
 };
 type Dados = { liga: Liga; temporadas: Temporada[]; rankings: OpcaoRanking[] };
 type TorneioOpcao = { id: string; nome: string; dataInicio: string; local: string; status: string };
@@ -102,8 +103,9 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
 
   const { liga, temporadas, rankings } = dados;
   const etapas = temporadas.flatMap((t) => t.etapas);
-  // enquanto nenhuma etapa esta visivel, a pagina so abre com a chave da previa
-  const publicada = etapas.some((e) => !e.oculto && e.status !== "RASCUNHO");
+  const comEtapaVisivel = etapas.some((e) => !e.oculto && e.status !== "RASCUNHO");
+  // fora do ar e sem etapa visivel, a pagina so abre com a chave da previa
+  const publicada = liga.publicada || comEtapaVisivel;
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -132,6 +134,31 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
                 <LinkButton href={`/ligas/${liga.slug}${publicada ? "" : `?previa=${liga.id}`}`} target="_blank" icon={<ExternalLink />}>
                   {publicada ? "Página pública" : "Ver prévia"}
                 </LinkButton>
+              )}
+              {etapas.length > 0 && !publicada && (
+                <Button
+                  variant="primary"
+                  icon={<Globe />}
+                  onClick={() => {
+                    if (confirm("Abrir a página da liga para todos? Etapas em rascunho ou ocultas aparecem no calendário como inscrições em breve, e ninguém consegue se inscrever nelas.")) {
+                      void acaoComAviso({ acao: "publicar", publicada: true });
+                    }
+                  }}
+                >
+                  Publicar página
+                </Button>
+              )}
+              {liga.publicada && !comEtapaVisivel && (
+                <Button
+                  icon={<EyeOff />}
+                  onClick={() => {
+                    if (confirm("Tirar a página da liga do ar? Quem abrir o link não vai mais encontrar a página.")) {
+                      void acaoComAviso({ acao: "publicar", publicada: false });
+                    }
+                  }}
+                >
+                  Tirar do ar
+                </Button>
               )}
               <Button icon={<Pencil />} onClick={() => setEditando(true)}>
                 Editar

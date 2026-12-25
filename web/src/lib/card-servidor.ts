@@ -11,8 +11,18 @@ import {
   type DadosCardPartida,
   type ImagemCard,
 } from "@/lib/match-card-desenho";
-import { desenharCapaLiga, desenharDivulgacaoEtapa, desenharFundoLiga, TAMANHO_CAPA, type TipoCapa } from "@/lib/card-liga-desenho";
-import type { CardLiga } from "@/services/card-liga.service";
+import {
+  desenharCapaDivulgacao,
+  desenharCapaLiga,
+  desenharDivulgacaoEtapa,
+  desenharFundoLiga,
+  TAMANHO_CAPA,
+  TAMANHO_DIVULGACAO,
+  type TipoCapa,
+} from "@/lib/card-liga-desenho";
+import { mesAno } from "@/lib/etapas-liga";
+import { logoNoCard, type CardLiga } from "@/services/card-liga.service";
+import type { LigaPublica } from "@/services/liga-publica.service";
 
 // Desenha o card de jogo no servidor com as mesmas funcoes do admin (match-card-desenho.ts).
 // O servidor nao tem as fontes do sistema nem as do admin: registra as mesmas via @fontsource
@@ -81,6 +91,31 @@ export async function gerarCardLigaPng(liga: CardLiga, tipo: "fundo" | "divulgac
 /** Capa do torneio que e etapa da Liga, quando ninguem enviou um banner. */
 export async function gerarCapaLigaWebp(liga: CardLiga, tipo: TipoCapa) {
   return (await desenharCardLiga(liga, tipo)).encode("webp", 88);
+}
+
+/** Imagem do link da pagina da liga, com a temporada mais nova. */
+export async function gerarCapaDivulgacaoJpg(liga: LigaPublica) {
+  registrarFontes();
+  const etapas = (liga.temporadas[liga.temporadas.length - 1]?.etapas ?? []).filter((e) => e.situacao !== "CANCELADA");
+  const meses = [...new Set(etapas.flatMap((e) => e.dias.map((d) => d.slice(0, 7))))].sort();
+  const [inicio, fim] = [meses[0], etapas.map((e) => e.dias[0].slice(0, 7)).sort().pop()];
+  const mesmoAno = inicio?.slice(0, 4) === fim?.slice(0, 4);
+  const periodo = !inicio || !fim ? "" : inicio === fim ? mesAno(inicio) : `${mesmoAno ? mesAno(inicio).split(" ")[0] : mesAno(inicio)} a ${mesAno(fim).toLowerCase()}`;
+  const niveis = [...new Set(etapas.flatMap((e) => (e.nivel ? [e.nivel] : [])))].sort().reverse();
+  const logos = [...new Set(etapas.flatMap((e) => (e.arenaLogoUrl ? [e.arenaLogoUrl] : [])))];
+  const [logoLiga, ...arenas] = await Promise.all([liga.logoUrl ? carregarImagemServidor(liga.logoUrl) : null, ...logos.map((l) => carregarImagemServidor(logoNoCard(l)))]);
+  const canvas = createCanvas(TAMANHO_DIVULGACAO.w, TAMANHO_DIVULGACAO.h);
+  desenharCapaDivulgacao(
+    canvas.getContext("2d") as unknown as CanvasRenderingContext2D,
+    {
+      logoLiga,
+      logosArenas: arenas.filter((a) => a !== null),
+      periodo,
+      detalhes: niveis.length ? `${niveis.length > 1 ? "Categorias" : "Categoria"} ${niveis.join(", ").replace(/, ([^,]+)$/, " e $1")}` : "Ranking individual",
+    },
+    FONTES_CARD
+  );
+  return canvas.encode("jpeg", 88);
 }
 
 /** PNG do card de jogo, no modelo escolhido no torneio (NOVO | CLASSICO). */

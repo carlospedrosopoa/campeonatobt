@@ -160,6 +160,12 @@ export async function atualizarLiga(id: string, d: DadosLiga) {
     .where(eq(ligas.id, id));
 }
 
+/** Abre ou fecha a pagina da liga; as etapas seguem com a visibilidade delas. */
+export async function publicarLiga(id: string, publicada: boolean) {
+  await garantirLiga(id);
+  await db.update(ligas).set({ publicada, atualizadoEm: new Date() }).where(eq(ligas.id, id));
+}
+
 /** Remove a liga com temporadas e vinculos das etapas; torneios e ranking ficam. */
 export async function excluirLiga(id: string) {
   await garantirLiga(id);
@@ -181,6 +187,7 @@ export async function detalharLiga(id: string) {
       rankingId: ligas.rankingId,
       ranking: rankings.nome,
       repasse: ligas.repasse,
+      publicada: ligas.publicada,
     })
     .from(ligas)
     .leftJoin(rankings, eq(rankings.id, ligas.rankingId))
