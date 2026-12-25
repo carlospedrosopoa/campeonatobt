@@ -31,7 +31,7 @@ export function LigaIdealizador() {
         </p>
         <p className="mt-3 text-slate-700">São sistemas que trabalham juntos: a gestão das arenas, os torneios e o aplicativo do atleta.</p>
         <p className="mt-3 text-slate-700">
-          A Liga acontece sempre em arenas clientes do Play Na Quadra, o que possibilita um valor muito acessível para os atletas. Afinal, o Play Na Quadra e as arenas têm o mesmo objetivo: fortalecer o esporte na região.
+          A Liga acontece sempre em arenas clientes do Play Na Quadra, o que possibilita um valor muito acessível para os atletas. Afinal, o Play Na Quadra e as arenas têm o mesmo objetivo: fortalecer o esporte na região. Esta edição é disputada somente entre arenas clientes do litoral norte gaúcho.
         </p>
         <ul className="mt-6 space-y-3">
           {CREDENCIAIS.map((c) => (
