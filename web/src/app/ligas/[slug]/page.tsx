@@ -239,6 +239,7 @@ export default async function LigaPublicaPage(props: Props) {
 
   const secoes = [
     { id: "calendario", nome: "Calendário" },
+    ...(liga.inscricao ? [{ id: "inscricao", nome: "Inscrição" }] : []),
     ...(comIdealizador ? [{ id: "quem-faz", nome: "Quem faz" }] : []),
     ...(liga.ranking?.categorias.length
       ? [
@@ -329,6 +330,35 @@ export default async function LigaPublicaPage(props: Props) {
           )}
         </section>
 
+        {liga.inscricao && (
+          <section id="inscricao" className="scroll-mt-20">
+            <Titulo>Você sabe para onde vai a sua inscrição</Titulo>
+            <div className="grid gap-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-8 md:grid-cols-[2fr_3fr] md:gap-10">
+              <div>
+                <p className="text-4xl font-bold tracking-tight text-[#0c2340] sm:text-5xl">{reais(liga.inscricao.total)}</p>
+                <p className="mt-2 font-semibold text-slate-900">por atleta, em cada modalidade</p>
+                <p className="mt-1 text-slate-600">O valor é o mesmo em todas as etapas e categorias.</p>
+                {liga.inscricao.arena > liga.inscricao.total / 2 && (
+                  <p className="mt-5 text-slate-700">
+                    A maior parte fica com a arena que recebe você. É assim que a Liga mantém um valor justo e ajuda a fortalecer o esporte na região.
+                  </p>
+                )}
+              </div>
+              <ul className="divide-y divide-slate-100">
+                {destinos.map((d) => (
+                  <li key={d.nome} className="flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0">
+                    <span>
+                      <span className="block font-semibold text-slate-900">{d.nome}</span>
+                      <span className="block text-sm text-slate-600">{d.texto}</span>
+                    </span>
+                    <span className="shrink-0 text-lg font-bold tabular-nums text-[#0c2340]">{reais(d.valor)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+
         {comIdealizador && (
           <section id="quem-faz" className="scroll-mt-20">
             <Titulo>Quem está por trás da Liga</Titulo>
@@ -358,49 +388,27 @@ export default async function LigaPublicaPage(props: Props) {
 
         <section id="participar" className="scroll-mt-20">
           <Titulo>Como participar</Titulo>
-          <div className="grid gap-8 lg:grid-cols-2">
-            <div>
-              <p className="max-w-prose text-slate-700">
-                {nadaAberto
-                  ? "As inscrições ainda não abriram. Quando abrirem, tudo será feito pelo aplicativo do atleta, e você já pode deixar seu cadastro pronto."
-                  : "Tudo é feito pelo aplicativo do atleta."}
-                {liga.limiteDuplas ? ` Cada modalidade tem no máximo ${liga.limiteDuplas} duplas, para você não passar o dia esperando para jogar.` : ""}
-              </p>
-              <dl className="mt-5 space-y-4">
-                {passosApp.map((p) => (
-                  <div key={p.titulo}>
-                    <dt className="font-semibold text-slate-900">{p.titulo}</dt>
-                    <dd className="text-slate-600">{p.texto}</dd>
-                  </div>
-                ))}
-              </dl>
-              <a
-                href={hrefApp}
-                className="mt-6 inline-flex h-11 items-center gap-2 rounded-xl bg-[#0c2340] px-5 font-semibold text-white hover:bg-[#12305a]"
-              >
-                <Smartphone className="h-5 w-5" />
-                Abrir o aplicativo do atleta
-              </a>
-            </div>
-            {liga.inscricao && (
-              <div className="h-fit rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-                <p className="text-slate-600">Inscrição por atleta, em cada modalidade</p>
-                <p className="text-4xl font-bold tracking-tight text-[#0c2340]">{reais(liga.inscricao.total)}</p>
-                <p className="mt-5 font-semibold text-slate-900">Para onde vai esse valor</p>
-                <ul className="mt-2 divide-y divide-slate-100">
-                  {destinos.map((d) => (
-                    <li key={d.nome} className="flex items-start justify-between gap-4 py-3">
-                      <span>
-                        <span className="block font-medium text-slate-800">{d.nome}</span>
-                        <span className="block text-sm text-slate-600">{d.texto}</span>
-                      </span>
-                      <span className="shrink-0 font-semibold tabular-nums text-slate-900">{reais(d.valor)}</span>
-                    </li>
-                  ))}
-                </ul>
+          <p className="max-w-prose text-slate-700">
+            {nadaAberto
+              ? "As inscrições ainda não abriram. Quando abrirem, tudo será feito pelo aplicativo do atleta, e você já pode deixar seu cadastro pronto."
+              : "Tudo é feito pelo aplicativo do atleta."}
+            {liga.limiteDuplas ? ` Cada modalidade tem no máximo ${liga.limiteDuplas} duplas, para você não passar o dia esperando para jogar.` : ""}
+          </p>
+          <dl className="mt-5 grid gap-x-8 gap-y-4 md:grid-cols-3">
+            {passosApp.map((p) => (
+              <div key={p.titulo}>
+                <dt className="font-semibold text-slate-900">{p.titulo}</dt>
+                <dd className="text-slate-600">{p.texto}</dd>
               </div>
-            )}
-          </div>
+            ))}
+          </dl>
+          <a
+            href={hrefApp}
+            className="mt-6 inline-flex h-11 items-center gap-2 rounded-xl bg-[#0c2340] px-5 font-semibold text-white hover:bg-[#12305a]"
+          >
+            <Smartphone className="h-5 w-5" />
+            Abrir o aplicativo do atleta
+          </a>
         </section>
 
         <section id="arenas" className="scroll-mt-20">
