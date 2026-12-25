@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, MapPin, Smartphone, Trophy } from "lucide-react";
+import { LIGA_DO_CARLAO, LigaIdealizador } from "@/components/publico/liga-idealizador";
 import { LigaRanking } from "@/components/publico/liga-ranking";
 import { getAppAtletaUrl } from "@/lib/app-atleta-url";
 import { agruparEtapas, contarEtapas, mesAno, textoDias, textoEtapas, textoQuando } from "@/lib/etapas-liga";
@@ -199,6 +200,7 @@ export default async function LigaPublicaPage(props: Props) {
   if (!liga) notFound();
 
   const hrefApp = getAppAtletaUrl();
+  const comIdealizador = (await props.params).slug === LIGA_DO_CARLAO;
   const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   const etapas = liga.temporadas.flatMap((t) => t.etapas);
   // a proxima etapa e a do torneio mais perto; junta as outras categorias dela que ainda vao acontecer
@@ -237,6 +239,7 @@ export default async function LigaPublicaPage(props: Props) {
 
   const secoes = [
     { id: "calendario", nome: "Calendário" },
+    ...(comIdealizador ? [{ id: "quem-faz", nome: "Quem faz" }] : []),
     ...(liga.ranking?.categorias.length
       ? [
           ...(temPontos ? [{ id: "ranking", nome: "Ranking" }] : []),
@@ -325,6 +328,13 @@ export default async function LigaPublicaPage(props: Props) {
             )
           )}
         </section>
+
+        {comIdealizador && (
+          <section id="quem-faz" className="scroll-mt-20">
+            <Titulo>Quem está por trás da Liga</Titulo>
+            <LigaIdealizador />
+          </section>
+        )}
 
         {liga.ranking && liga.ranking.categorias.length > 0 && (
           <>
