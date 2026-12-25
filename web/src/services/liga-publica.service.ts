@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, ne, or } from "drizzle-orm";
 import { db } from "@/db";
 import { arenas, categorias, ligaEtapas, ligaTemporadas, ligas, torneios, type FaixaColocacao } from "@/db/schema";
 import { FAIXA_LABEL } from "@/lib/faixas-colocacao";
@@ -65,20 +65,19 @@ function situacaoEtapa(status: string, oculto: boolean): SituacaoEtapa {
 
 const torneioVisivel = and(eq(torneios.oculto, false), ne(torneios.status, "RASCUNHO"));
 
-/** Ligas com pelo menos uma etapa visivel: e quando a pagina passa a ser publica (antes, so pelo link de previa). */
+/** Ligas com a pagina publicada ou com pelo menos uma etapa visivel (antes disso, so pelo link de previa). */
 export async function listarLigasPublicas() {
   return db
     .select({
       nome: ligas.nome,
       slug: ligas.slug,
       logoUrl: ligas.logoUrl,
-      etapas: sql<number>`count(${ligaEtapas.id})::int`,
     })
     .from(ligas)
     .innerJoin(ligaTemporadas, eq(ligaTemporadas.ligaId, ligas.id))
     .innerJoin(ligaEtapas, eq(ligaEtapas.temporadaId, ligaTemporadas.id))
     .innerJoin(torneios, eq(torneios.id, ligaEtapas.torneioId))
-    .where(torneioVisivel)
+    .where(or(eq(ligas.publicada, true), torneioVisivel))
     .groupBy(ligas.id)
     .orderBy(asc(ligas.nome));
 }
@@ -96,7 +95,7 @@ export async function ligaDoTorneio(torneioId: string) {
   return l ?? null;
 }
 
-/** Com todas as etapas ocultas ou em rascunho, so abre com a chave do link de previa (o id da liga). */
+/** Sem publicar a pagina e com todas as etapas ocultas ou em rascunho, so abre com a chave do link de previa (o id da liga). */
 export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
   const [liga] = await db.select().from(ligas).where(eq(ligas.slug, slug)).limit(1);
   if (!liga) return null;
@@ -117,6 +116,8 @@ export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
       oculto: torneios.oculto,
       sede: torneios.pointIdSede,
       atletaInformaPlacar: torneios.capitaesGerenciamJogos,
+      cobrancaPor: torneios.cobrancaPor,
+      vagaPrazoHoras: torneios.vagaPrazoHoras,
     })
     .from(ligaTemporadas)
     .innerJoin(ligaEtapas, eq(ligaEtapas.temporadaId, ligaTemporadas.id))
@@ -124,7 +125,7 @@ export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
     .where(eq(ligaTemporadas.ligaId, liga.id))
     .orderBy(asc(ligaTemporadas.ordem), asc(torneios.dataInicio), asc(torneios.nome));
   if (!linhas.length) return null;
-  const previa = linhas.every((l) => l.oculto || l.status === "RASCUNHO");
+  const previa = !liga.publicada && linhas.every((l) => l.oculto || l.status === "RASCUNHO");
   if (previa && chavePrevia !== liga.id) return null;
 
   const ids = linhas.map((l) => l.torneioId);
@@ -181,6 +182,8 @@ export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
   const catsFuturas = cats.filter((c) => futuras.some((l) => l.torneioId === c.torneioId));
   const vagas = new Set(catsFuturas.map((c) => c.vagas));
   const [limite] = vagas;
+  const prazos = new Set(futuras.flatMap((l) => (l.cobrancaPor === "PLAY" && l.vagaPrazoHoras ? [l.vagaPrazoHoras] : [])));
+  const [prazo] = prazos;
 
   const r = liga.repasse;
   return {
@@ -189,6 +192,8 @@ export async function buscarLigaPublica(slug: string, chavePrevia?: string) {
     descricao: liga.descricao,
     logoUrl: liga.logoUrl,
     inscricao: r && r.arena + r.operacao + r.plataforma > 0 ? { ...r, total: r.arena + r.operacao + r.plataforma } : null,
+    /** horas para pagar e garantir a vaga, nas etapas em que o Play Na Quadra cobra a inscricao */
+    prazoVagaHoras: prazos.size === 1 ? prazo : null,
     limiteDuplas: vagas.size === 1 && limite ? limite : null,
     atletaInformaPlacar: futuras.length > 0 && futuras.every((l) => l.atletaInformaPlacar),
     temporadas: temporadas.map(({ id, nome, etapas }) => ({ id, nome, etapas: numerarEtapas(etapas) })),

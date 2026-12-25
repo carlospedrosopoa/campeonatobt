@@ -733,6 +733,8 @@ export const ligas = pgTable('ligas', {
   rankingId: uuid('ranking_id').references(() => rankings.id, { onDelete: 'set null' }),
   // divisao de cada inscricao paga (R$ por atleta): arena sede, operacao/trofeus e plataforma
   repasse: json('repasse').$type<RepasseLiga>(),
+  // pagina publica aberta mesmo sem etapa publicada (divulgacao antes das inscricoes)
+  publicada: boolean('publicada').default(false).notNull(),
   criadoEm: timestamp('criado_em').defaultNow().notNull(),
   atualizadoEm: timestamp('atualizado_em').defaultNow().notNull(),
 });

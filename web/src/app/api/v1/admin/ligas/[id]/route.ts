@@ -12,6 +12,7 @@ import {
   definirDataEtapa,
   gerarEtapa,
   opcoesRanking,
+  publicarLiga,
   registrarRepasse,
   removerEtapa,
   renomearTemporada,
@@ -66,6 +67,7 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
 
 /**
  * Body: { acao, ... }
+ *   publicar (publicada): abre ou fecha a pagina publica da liga
  *   torneios: torneios que ainda nao sao etapa
  *   criarTemporada (nome) | renomearTemporada (temporadaId, nome) | excluirTemporada (temporadaId)
  *   adicionarEtapa (temporadaId, torneioId, nivel?) | editarEtapa (etapaId, nivel?, temporadaId?) | removerEtapa (etapaId)
@@ -87,7 +89,8 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     if (b.acao === "gerarEtapa") return NextResponse.json(await gerarEtapa(id, temporadaId, b.itens));
     if (b.acao === "criarTemporada") return NextResponse.json(await criarTemporada(id, b.nome));
     if (b.acao === "adicionarEtapa") return NextResponse.json(await adicionarEtapa(id, temporadaId, b.torneioId, b.nivel));
-    if (b.acao === "renomearTemporada") await renomearTemporada(id, temporadaId, b.nome);
+    if (b.acao === "publicar") await publicarLiga(id, b.publicada === true);
+    else if (b.acao === "renomearTemporada") await renomearTemporada(id, temporadaId, b.nome);
     else if (b.acao === "excluirTemporada") await excluirTemporada(id, temporadaId);
     else if (b.acao === "editarEtapa") await atualizarEtapa(id, etapaId, { nivel: b.nivel, temporadaId: b.temporadaId });
     else if (b.acao === "definirData") await definirDataEtapa(id, etapaId, b.data);

@@ -237,21 +237,15 @@ export function desenharDivulgacaoEtapa(ctx: CanvasRenderingContext2D, fundo: Da
 export const TAMANHO_CAPA = { capa: { w: 1600, h: 900 }, faixa: { w: 1800, h: 540 } } as const;
 export type TipoCapa = keyof typeof TAMANHO_CAPA;
 
-/** Capa do torneio: escudo da Liga no papel, a esquerda; arena, etapa e data no azul, a direita. */
-export function desenharCapaLiga(ctx: CanvasRenderingContext2D, tipo: TipoCapa, d: DadosFundoLiga, fontes: FontesCard) {
-  const { w, h } = TAMANHO_CAPA[tipo];
-  const alta = tipo === "capa";
-  // medidas: escudo, divisa, coluna de texto e logo da arena
-  const m = alta
-    ? { escudo: 560, ex: 34, divisa: 650, x: 740, fim: w - 70, logo: 260, topo: 190, linha1: 610, linha2: 712 }
-    : { escudo: 380, ex: 180, divisa: 630, x: 700, fim: w - 190, logo: 200, topo: 88, linha1: 354, linha2: 426 };
+/** Papel a esquerda e azul com a rede a direita, separados pela faixa laranja inclinada em `divisa`. */
+function desenharFundoCapa(ctx: CanvasRenderingContext2D, w: number, h: number, divisa: number) {
   const corte = h * 0.13;
   const azul = (dx: number) => {
     ctx.beginPath();
-    ctx.moveTo(m.divisa + corte / 2 + dx, 0);
+    ctx.moveTo(divisa + corte / 2 + dx, 0);
     ctx.lineTo(w, 0);
     ctx.lineTo(w, h);
-    ctx.lineTo(m.divisa - corte / 2 + dx, h);
+    ctx.lineTo(divisa - corte / 2 + dx, h);
     ctx.closePath();
   };
   ctx.fillStyle = PAPEL;
@@ -264,7 +258,7 @@ export function desenharCapaLiga(ctx: CanvasRenderingContext2D, tipo: TipoCapa, 
   ctx.fill();
   ctx.save();
   ctx.clip();
-  const g = ctx.createLinearGradient(m.divisa + 200, 0, w, 0);
+  const g = ctx.createLinearGradient(divisa + 200, 0, w, 0);
   g.addColorStop(0, "rgba(255,255,255,0)");
   g.addColorStop(1, "rgba(255,255,255,0.12)");
   ctx.strokeStyle = g;
@@ -278,6 +272,58 @@ export function desenharCapaLiga(ctx: CanvasRenderingContext2D, tipo: TipoCapa, 
     ctx.stroke();
   }
   ctx.restore();
+}
+
+/** Logo cortado no quadrado de cantos redondos, sobre branco. */
+function desenharLogoArena(ctx: CanvasRenderingContext2D, logo: ImagemCard, x: number, y: number, lado: number) {
+  const e = Math.max(lado / logo.width, lado / logo.height);
+  const lw = logo.width * e;
+  const lh = logo.height * e;
+  ctx.save();
+  caminhoArredondado(ctx, x, y, lado, lado, lado * 0.15);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  ctx.clip();
+  ctx.drawImage(logo, x + (lado - lw) / 2, y + (lado - lh) / 2, lw, lh);
+  ctx.restore();
+}
+
+export const TAMANHO_DIVULGACAO = { w: 1200, h: 630 } as const;
+export type DadosCapaDivulgacao = { logoLiga: ImagemCard | null; logosArenas: ImagemCard[]; periodo: string; detalhes: string };
+
+/** Imagem do link da pagina da liga: escudo, periodo da temporada, categorias e as arenas. */
+export function desenharCapaDivulgacao(ctx: CanvasRenderingContext2D, d: DadosCapaDivulgacao, fontes: FontesCard) {
+  const { w, h } = TAMANHO_DIVULGACAO;
+  desenharFundoCapa(ctx, w, h, 480);
+  if (d.logoLiga) ctx.drawImage(d.logoLiga, 22, 105, 420, 420);
+  const x = 556;
+  const largura = w - 56 - x;
+  const titulo = (px: number) => `700 ${px}px ${fontes.titulo}`;
+  const temArenas = d.logosArenas.length > 0;
+  const y = temArenas ? 120 : 220;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(textoCabendo(ctx, "CIRCUITO DE BEACH TENNIS", titulo, 64, 36, largura), x, y);
+  ctx.fillStyle = LARANJA_LIGA;
+  ctx.fillText(textoCabendo(ctx, d.periodo, titulo, 60, 32, largura), x, y + 82);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(textoCabendo(ctx, d.detalhes, titulo, 42, 26, largura), x, y + 154);
+  const logos = d.logosArenas.slice(0, 6);
+  const vao = 20;
+  const lado = Math.min(140, (largura - vao * (logos.length - 1)) / logos.length);
+  logos.forEach((l, i) => desenharLogoArena(ctx, l, x + i * (lado + vao), 400, lado));
+}
+
+/** Capa do torneio: escudo da Liga no papel, a esquerda; arena, etapa e data no azul, a direita. */
+export function desenharCapaLiga(ctx: CanvasRenderingContext2D, tipo: TipoCapa, d: DadosFundoLiga, fontes: FontesCard) {
+  const { w, h } = TAMANHO_CAPA[tipo];
+  const alta = tipo === "capa";
+  // medidas: escudo, divisa, coluna de texto e logo da arena
+  const m = alta
+    ? { escudo: 560, ex: 34, divisa: 650, x: 740, fim: w - 70, logo: 260, topo: 190, linha1: 610, linha2: 712 }
+    : { escudo: 380, ex: 180, divisa: 630, x: 700, fim: w - 190, logo: 200, topo: 88, linha1: 354, linha2: 426 };
+  desenharFundoCapa(ctx, w, h, m.divisa);
 
   if (d.logoLiga) ctx.drawImage(d.logoLiga, m.ex, (h - m.escudo) / 2, m.escudo, m.escudo);
 
@@ -285,16 +331,7 @@ export function desenharCapaLiga(ctx: CanvasRenderingContext2D, tipo: TipoCapa, 
   ctx.textBaseline = "middle";
   let tx = m.x;
   if (d.logoArena) {
-    const e = Math.max(m.logo / d.logoArena.width, m.logo / d.logoArena.height);
-    const lw = d.logoArena.width * e;
-    const lh = d.logoArena.height * e;
-    ctx.save();
-    caminhoArredondado(ctx, m.x, m.topo, m.logo, m.logo, m.logo * 0.15);
-    ctx.fillStyle = "#ffffff";
-    ctx.fill();
-    ctx.clip();
-    ctx.drawImage(d.logoArena, m.x + (m.logo - lw) / 2, m.topo + (m.logo - lh) / 2, lw, lh);
-    ctx.restore();
+    desenharLogoArena(ctx, d.logoArena, m.x, m.topo, m.logo);
     tx += m.logo + m.logo * 0.18;
   }
   ctx.textAlign = "left";
