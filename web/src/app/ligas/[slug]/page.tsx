@@ -235,7 +235,6 @@ export default async function LigaPublicaPage(props: Props) {
 
   const secoes = [
     ...(liga.inscricao ? [{ id: "inscricao", nome: "Inscrição" }] : []),
-    ...(comIdealizador ? [{ id: "quem-faz", nome: "Quem faz" }] : []),
     { id: "calendario", nome: "Calendário" },
     ...(liga.ranking?.categorias.length
       ? [
@@ -245,6 +244,7 @@ export default async function LigaPublicaPage(props: Props) {
       : []),
     { id: "participar", nome: "Como participar" },
     { id: "arenas", nome: "Arenas" },
+    ...(comIdealizador ? [{ id: "quem-faz", nome: "Quem faz" }] : []),
   ];
 
   return (
@@ -332,13 +332,6 @@ export default async function LigaPublicaPage(props: Props) {
           </section>
         )}
 
-        {comIdealizador && (
-          <section id="quem-faz" className="scroll-mt-20">
-            <Titulo>Quem está por trás da Liga</Titulo>
-            <LigaIdealizador />
-          </section>
-        )}
-
         <section id="calendario" className="scroll-mt-20">
           <Titulo>Calendário</Titulo>
           {temporadas.map((t, i) =>
@@ -416,6 +409,13 @@ export default async function LigaPublicaPage(props: Props) {
             ))}
           </ul>
         </section>
+
+        {comIdealizador && (
+          <section id="quem-faz" className="scroll-mt-20">
+            <Titulo>Quem está por trás da Liga</Titulo>
+            <LigaIdealizador />
+          </section>
+        )}
       </div>
     </div>
   );
