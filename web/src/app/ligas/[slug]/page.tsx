@@ -267,6 +267,15 @@ export default async function LigaPublicaPage(props: Props) {
               {descricao && <p className="mt-3 max-w-2xl whitespace-pre-line text-slate-200">{descricao}</p>}
             </div>
           </div>
+          <ul aria-label="Arenas da Liga" className="mt-8 grid max-w-2xl grid-cols-4 gap-3 sm:gap-6">
+            {arenas.map((a) => (
+              <li key={a.arena} className="text-center">
+                <LogoArena nome={a.arena} logoUrl={a.arenaLogoUrl} className="mx-auto h-16 w-16 border-0 sm:h-24 sm:w-24" />
+                {/* no Play algumas arenas tem um numero no fim do nome ("Arena Game Point - 030") */}
+                <p className="mt-2 text-xs font-semibold leading-tight text-slate-200 sm:text-sm">{a.arena.replace(/\s*-\s*\d+$/, "")}</p>
+              </li>
+            ))}
+          </ul>
           {nadaAberto && (
             <p className="mt-6 max-w-2xl text-slate-200">
               <strong className="text-white">Inscrições em breve.</strong> Elas serão feitas pelo aplicativo do atleta. Enquanto isso, confira as datas e como a Liga funciona.
