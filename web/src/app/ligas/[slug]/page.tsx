@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, MapPin, Smartphone, Trophy } from "lucide-react";
+import { ContarAcessos } from "@/components/publico/contar-acessos";
 import { LIGA_DO_CARLAO, LigaIdealizador } from "@/components/publico/liga-idealizador";
 import { LigaRanking } from "@/components/publico/liga-ranking";
 import { getAppAtletaUrl } from "@/lib/app-atleta-url";
@@ -100,6 +101,8 @@ function CardEtapa({ etapa, hrefApp }: { etapa: EtapaPublica; hrefApp: string })
           {etapa.situacao === "INSCRICOES" && (
             <a
               href={hrefApp}
+              data-acesso="INSCREVER"
+              data-etapa={etapa.id}
               className="inline-flex h-10 items-center rounded-lg bg-[#c2410c] px-4 text-sm font-semibold text-white hover:bg-[#9a3412]"
             >
               Inscrever minha dupla
@@ -107,6 +110,8 @@ function CardEtapa({ etapa, hrefApp }: { etapa: EtapaPublica; hrefApp: string })
           )}
           <Link
             href={`/torneios/${etapa.slug}`}
+            data-acesso="DETALHES"
+            data-etapa={etapa.id}
             className="inline-flex h-10 items-center rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             {etapa.situacao === "INSCRICOES" ? "Ver detalhes" : etapa.situacao === "ACONTECENDO" ? "Acompanhar jogos" : "Ver resultados"}
@@ -252,6 +257,7 @@ export default async function LigaPublicaPage(props: Props) {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
+      {!liga.previa && <ContarAcessos slug={(await props.params).slug} />}
       {liga.previa && (
         <p className="bg-amber-100 px-4 py-3 text-center text-sm text-amber-950">
           <strong>Prévia.</strong> Só quem tem este link vê a página. Para abrir a todos, use o botão "Publicar página" na tela da liga.
@@ -286,6 +292,7 @@ export default async function LigaPublicaPage(props: Props) {
           )}
           <a
             href={temInscricao ? hrefApp : "#calendario"}
+            data-acesso={temInscricao ? "INSCREVER" : undefined}
             className="mt-6 inline-flex h-12 items-center gap-2 rounded-xl bg-[#c2410c] px-6 font-semibold text-white hover:bg-[#9a3412]"
           >
             {temInscricao ? "Inscrever minha dupla" : "Ver o calendário"}
@@ -394,6 +401,7 @@ export default async function LigaPublicaPage(props: Props) {
           </dl>
           <a
             href={hrefApp}
+            data-acesso={temInscricao ? "INSCREVER" : undefined}
             className="mt-6 inline-flex h-11 items-center gap-2 rounded-xl bg-[#0c2340] px-5 font-semibold text-white hover:bg-[#12305a]"
           >
             <Smartphone className="h-5 w-5" />

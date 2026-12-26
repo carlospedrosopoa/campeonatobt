@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { CalendarDays, Copy, Download, ExternalLink, EyeOff, Flag, Globe, MapPin, Medal, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Alert, Badge, Button, buttonClass, Card, CardHeader, EmptyState, LinkButton, PageHeader, TorneioStatusBadge } from "@/components/admin/ui";
+import { AcessosLiga } from "@/components/admin/ligas/acessos";
 import { GerarEtapa, modelosDaProximaEtapa } from "@/components/admin/ligas/gerar-etapa";
 import { LigaForm, repasseParaForm, type OpcaoRanking } from "@/components/admin/ligas/liga-form";
 import { RepasseLiga, type FinanceiroEtapa, type Repasse } from "@/components/admin/ligas/repasse";
@@ -60,7 +61,7 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
   const [erro, setErro] = useState<string | null>(null);
   const [editando, setEditando] = useState(false);
   const [novaTemporada, setNovaTemporada] = useState(false);
-  const [aba, setAba] = useState<"etapas" | "repasse">("etapas");
+  const [aba, setAba] = useState<"etapas" | "repasse" | "acessos">("etapas");
 
   const carregar = useCallback(async () => {
     const res = await fetch(`/api/v1/admin/ligas/${id}`, { cache: "no-store" });
@@ -212,7 +213,7 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
 
       {temporadas.length > 0 && (
         <div className="flex w-fit rounded-[10px] border border-line bg-white p-0.5" role="tablist">
-          {(["etapas", "repasse"] as const).map((a) => (
+          {(["etapas", "repasse", "acessos"] as const).map((a) => (
             <button
               key={a}
               type="button"
@@ -221,13 +222,15 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
               onClick={() => setAba(a)}
               className={cn("h-9 rounded-[8px] px-4 text-[13px] font-bold", aba === a ? "bg-ink text-white" : "text-ink-2 hover:bg-sand")}
             >
-              {a === "etapas" ? "Etapas" : "Repasse"}
+              {{ etapas: "Etapas", repasse: "Repasse", acessos: "Acessos" }[a]}
             </button>
           ))}
         </div>
       )}
 
-      {aba === "repasse" && temporadas.length > 0 ? (
+      {aba === "acessos" && temporadas.length > 0 ? (
+        <AcessosLiga ligaId={id} slug={liga.slug} arenas={[...new Set(etapas.map((e) => e.local))]} />
+      ) : aba === "repasse" && temporadas.length > 0 ? (
         <RepasseLiga
           liga={liga.nome}
           repasse={liga.repasse}
@@ -260,7 +263,7 @@ export default function LigaPage({ params }: { params: Promise<{ id: string }> }
         ))
       )}
 
-      {aba === "repasse" && temporadas.length > 0 ? null : novaTemporada ? (
+      {aba !== "etapas" && temporadas.length > 0 ? null : novaTemporada ? (
         <NomeForm
           inicial={`Temporada ${temporadas.length + 1}`}
           textoBotao="Criar temporada"

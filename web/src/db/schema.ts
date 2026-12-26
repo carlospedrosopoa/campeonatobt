@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, boolean, uuid, integer, decimal, json, date, pgEnum, unique } from 'drizzle-orm/pg-core';
+import { pgTable, serial, text, timestamp, boolean, uuid, integer, decimal, json, date, pgEnum, unique, index } from 'drizzle-orm/pg-core';
 
 // Enums
 export const perfilEnum = pgEnum('perfil_usuario', ['ADMIN', 'ORGANIZADOR', 'ATLETA']);
@@ -763,3 +763,18 @@ export const ligaEtapas = pgTable('liga_etapas', {
   repasseObs: text('repasse_obs'),
   criadoEm: timestamp('criado_em').defaultNow().notNull(),
 });
+
+// acessos da pagina publica (services/liga-acessos.service.ts); visitante: codigo que muda todo dia, sem dado pessoal
+export const ligaAcessos = pgTable('liga_acessos', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ligaId: uuid('liga_id').references(() => ligas.id, { onDelete: 'cascade' }).notNull(),
+  etapaId: uuid('etapa_id').references(() => ligaEtapas.id, { onDelete: 'set null' }),
+  tipo: text('tipo').$type<'VISITA' | 'INSCREVER' | 'DETALHES'>().notNull(),
+  visitante: text('visitante').notNull(),
+  origem: text('origem').notNull(),
+  link: text('link'),
+  celular: boolean('celular').notNull(),
+  criadoEm: timestamp('criado_em', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => ({
+  porLiga: index('liga_acessos_liga_criado_idx').on(t.ligaId, t.criadoEm),
+}));
