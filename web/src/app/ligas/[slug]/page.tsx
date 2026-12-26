@@ -211,7 +211,10 @@ export default async function LigaPublicaPage(props: Props) {
   // antes da primeira etapa a tabela viria vazia: so as regras aparecem
   const temPontos = Boolean(liga.ranking?.categorias.some((c) => c.permanente.length > 0));
   const temporadas = [...liga.temporadas].reverse();
-  const arenas = [...new Map(etapas.map((e) => [e.arena.toLowerCase(), e])).values()];
+  // as arenas podem mudar de uma temporada para outra: vale a mais recente com etapas
+  const temporadaAtual = temporadas.find((t) => t.etapas.length > 0);
+  const numeroTemporada = temporadaAtual ? liga.temporadas.indexOf(temporadaAtual) + 1 : 0;
+  const arenas = [...new Map((temporadaAtual?.etapas ?? []).map((e) => [e.arena.toLowerCase(), e])).values()];
 
   const passosApp = [
     {
@@ -399,7 +402,7 @@ export default async function LigaPublicaPage(props: Props) {
         </section>
 
         <section id="arenas" className="scroll-mt-20">
-          <Titulo>Arenas da Liga</Titulo>
+          <Titulo>{numeroTemporada ? `Arenas da Liga - ${numeroTemporada}ª Temporada` : "Arenas da Liga"}</Titulo>
           <ul className={cn("grid grid-cols-2 gap-6 sm:grid-cols-3", arenas.length === 4 ? "sm:grid-cols-4" : "lg:grid-cols-5")}>
             {arenas.map((a) => (
               <li key={a.arena} className="text-center">
