@@ -147,7 +147,7 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
         )}
         {por === "PLAY" && horas !== null && (
           <p className="text-[13px] text-ink-2">
-            A dupla reserva a vaga ao se inscrever e a garante quando um dos dois paga. Sem pagamento no prazo, a vaga passa para a lista de espera, que os atletas veem no app. Nenhuma vaga cai entre 22h e 9h.
+            A dupla reserva a vaga ao se inscrever e a garante quando um dos dois paga. Passado o prazo, a dupla continua inscrita e pode pagar, mas perde a vaga se a categoria encher e houver outra dupla na lista de espera. Nenhuma vaga cai entre 22h e 9h.
             {dados.vagaPrazoHoras === null && " Vale para as próximas inscrições; quem já está inscrito continua com a vaga."}
           </p>
         )}

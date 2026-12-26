@@ -2021,7 +2021,7 @@ async function createTournamentRegistration(args: CreateTournamentRegistrationAr
         status: naFila ? "waiting_list" : "reserved",
         message: naFila
           ? "Categoria cheia: a dupla entrou na lista de espera. Nao precisa pagar nada agora; se abrir vaga, os dois recebem aviso."
-          : `Vaga reservada. Um dos dois precisa pagar ate ${textoDoPrazo(inscricao.vagaPrazo!)}, senao a vaga e liberada. Pagamento em ${getAppAtletaUrl()}/app/atleta/torneios/${args.tournamentId}/pagar`,
+          : `Vaga reservada. Um dos dois precisa pagar ate ${textoDoPrazo(inscricao.vagaPrazo!)} para garantir. Depois disso a dupla continua inscrita, mas perde a vaga se a categoria encher e outra dupla estiver esperando. Pagamento em ${getAppAtletaUrl()}/app/atleta/torneios/${args.tournamentId}/pagar`,
         nextAction: naFila ? "informar_lista_de_espera" : "informar_prazo_e_link_de_pagamento",
         data: { registrationId: inscricao.id, tournamentId: args.tournamentId, tournamentName: categoria.torneioNome, categoryId: args.categoryId, categoryName: categoria.nome },
       };

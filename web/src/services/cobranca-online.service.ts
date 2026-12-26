@@ -34,7 +34,7 @@ export type ItemCobranca = {
   categoria: string;
   valor: number;
   pago: boolean;
-  /** a vaga e da dupla ate esta hora; nulo = garantida ou sem prazo */
+  /** a vaga e da dupla ate esta hora (depois, pode ir para quem espera); nulo = garantida ou sem prazo */
   prazo: Date | null;
 };
 
@@ -225,9 +225,8 @@ export async function criarCobranca(p: PedidoCobranca) {
     const itens = escolhidos.filter((i) => i.valor > 0);
     if (!itens.length) throw new ErroCobranca("Nenhuma inscrição a pagar");
     const total = itens.reduce((s, i) => s + centavos(i.valor), 0) / 100;
-    // o Pix vence junto com a vaga; no fim do prazo, vale o minimo do Mercado Pago (a rotina das vagas espera por ele)
+    // o Pix vence junto com a vaga; no fim do prazo e depois dele, vale o minimo do Mercado Pago (a rotina das vagas espera por ele)
     const prazo = Math.min(...itens.map((i) => i.prazo?.getTime() ?? Infinity));
-    if (prazo <= Date.now()) throw new ErroCobranca("O prazo para pagar terminou e a vaga será liberada. Se ainda houver vaga, faça uma nova inscrição.", 409);
     const pixMinutos = Math.max(PIX_MINIMO_MIN, Math.min(DIA_MS / MINUTO_MS, Math.floor((prazo - Date.now()) / MINUTO_MS)));
 
     const abertas = await tx

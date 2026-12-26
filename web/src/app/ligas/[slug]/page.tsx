@@ -225,7 +225,7 @@ export default async function LigaPublicaPage(props: Props) {
     {
       titulo: "Inscrição",
       texto: liga.prazoVagaHoras
-        ? `Escolha a etapa, a categoria e a modalidade e informe sua dupla. A vaga fica garantida quando um dos dois pagar, em até ${liga.prazoVagaHoras} horas. Caso não haja vaga, sua dupla fica na lista de espera e só paga se for chamada.`
+        ? `Escolha a etapa, a categoria e a modalidade e informe sua dupla. A vaga fica garantida quando um dos dois pagar, em até ${liga.prazoVagaHoras} horas. Depois desse prazo, vocês continuam inscritos, mas perdem a vaga se a categoria encher e outra dupla estiver esperando. Caso não haja vaga, sua dupla fica na lista de espera e só paga se for chamada.`
         : "Escolha a etapa, a categoria e a modalidade, confirme sua dupla e garanta a vaga.",
     },
     { titulo: "Seus jogos", texto: "Consulte sua chave, os adversários, o horário previsto e a quadra." },
