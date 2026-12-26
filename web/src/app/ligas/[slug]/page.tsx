@@ -234,9 +234,9 @@ export default async function LigaPublicaPage(props: Props) {
     : [];
 
   const secoes = [
-    { id: "calendario", nome: "Calendário" },
     ...(liga.inscricao ? [{ id: "inscricao", nome: "Inscrição" }] : []),
     ...(comIdealizador ? [{ id: "quem-faz", nome: "Quem faz" }] : []),
+    { id: "calendario", nome: "Calendário" },
     ...(liga.ranking?.categorias.length
       ? [
           ...(temPontos ? [{ id: "ranking", nome: "Ranking" }] : []),
@@ -303,27 +303,6 @@ export default async function LigaPublicaPage(props: Props) {
       </header>
 
       <div className="mx-auto max-w-5xl space-y-16 px-4 py-12">
-        <section id="calendario" className="scroll-mt-20">
-          <Titulo>Calendário</Titulo>
-          {temporadas.map((t, i) =>
-            i === 0 ? (
-              <div key={t.id}>
-                {temporadas.length > 1 && <p className="mb-4 text-lg font-semibold text-slate-800">{t.nome}</p>}
-                <Calendario etapas={t.etapas} hrefApp={hrefApp} />
-              </div>
-            ) : (
-              <details key={t.id} className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                <summary className="cursor-pointer font-semibold text-slate-800">
-                  {t.nome} ({textoEtapas(contarEtapas(t.etapas))})
-                </summary>
-                <div className="mt-5">
-                  <Calendario etapas={t.etapas} hrefApp={hrefApp} />
-                </div>
-              </details>
-            )
-          )}
-        </section>
-
         {liga.inscricao && (
           <section id="inscricao" className="scroll-mt-20">
             <Titulo>Você sabe para onde vai a sua inscrição</Titulo>
@@ -359,6 +338,27 @@ export default async function LigaPublicaPage(props: Props) {
             <LigaIdealizador />
           </section>
         )}
+
+        <section id="calendario" className="scroll-mt-20">
+          <Titulo>Calendário</Titulo>
+          {temporadas.map((t, i) =>
+            i === 0 ? (
+              <div key={t.id}>
+                {temporadas.length > 1 && <p className="mb-4 text-lg font-semibold text-slate-800">{t.nome}</p>}
+                <Calendario etapas={t.etapas} hrefApp={hrefApp} />
+              </div>
+            ) : (
+              <details key={t.id} className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <summary className="cursor-pointer font-semibold text-slate-800">
+                  {t.nome} ({textoEtapas(contarEtapas(t.etapas))})
+                </summary>
+                <div className="mt-5">
+                  <Calendario etapas={t.etapas} hrefApp={hrefApp} />
+                </div>
+              </details>
+            )
+          )}
+        </section>
 
         {liga.ranking && liga.ranking.categorias.length > 0 && (
           <>
