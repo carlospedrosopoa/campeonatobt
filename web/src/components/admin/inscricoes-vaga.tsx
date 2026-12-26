@@ -2,6 +2,8 @@
 
 import { textoDoPrazo } from "@/lib/vaga-prazo";
 
+const venceu = (i: InscricaoComVaga) => i.status === "PENDENTE" && Boolean(i.vagaPrazo) && new Date(i.vagaPrazo!) <= new Date();
+
 export type InscricaoComVaga = { id: string; status: string; dataInscricao: string; vagaPrazo?: string | null; vagaPerdidaEm?: string | null; filaEm?: string | null };
 type Acao = "GARANTIR" | "PRAZO" | "PRIMEIRO_DA_FILA";
 
@@ -22,7 +24,7 @@ const ROTULOS: Record<string, [string, string]> = {
 
 /** Situacao da vaga e o que a organizacao pode fazer com ela (so no torneio com prazo para pagar). */
 export function SituacaoVaga({ inscricao: i, posicao, ocupado, onAcao }: { inscricao: InscricaoComVaga; posicao: number; ocupado: boolean; onAcao: (acao: Acao) => void }) {
-  const [rotulo, cor] = i.vagaPerdidaEm ? ["Perdeu a vaga", "bg-rose-100 text-rose-800"] : ROTULOS[i.status] ?? [i.status, "bg-slate-100 text-slate-700"];
+  const [rotulo, cor] = i.vagaPerdidaEm ? ["Perdeu a vaga", "bg-rose-100 text-rose-800"] : venceu(i) ? ["Prazo vencido", "bg-orange-100 text-orange-900"] : ROTULOS[i.status] ?? [i.status, "bg-slate-100 text-slate-700"];
   const acoes: [Acao, string][] =
     i.status === "PENDENTE"
       ? [["GARANTIR", "Garantir vaga"], ["PRAZO", "Dar mais prazo"]]
@@ -39,8 +41,9 @@ export function SituacaoVaga({ inscricao: i, posicao, ocupado, onAcao }: { inscr
       </span>
       {i.status === "PENDENTE" && i.vagaPrazo && (
         <p className="text-xs text-slate-600">
-          {new Date(i.vagaPrazo) > new Date() ? "Pagar até " : "Prazo terminou "}
+          {venceu(i) ? "Venceu " : "Pagar até "}
           {textoDoPrazo(new Date(i.vagaPrazo))}
+          {venceu(i) && ". Sai só se houver outra dupla esperando."}
         </p>
       )}
       {acoes.length > 0 && (

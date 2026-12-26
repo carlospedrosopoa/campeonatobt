@@ -101,7 +101,7 @@ function SemVaga({ categoria, posicao }: { categoria: string; posicao: number | 
     </Cartaz>
   ) : (
     <Cartaz titulo="O prazo para pagar terminou">
-      <p className="text-slate-600">A vaga de vocês em {categoria} foi liberada. Se ainda quiserem jogar, façam uma nova inscrição no app do atleta.</p>
+      <p className="text-slate-600">A vaga de vocês em {categoria} passou para outra dupla. Se ainda quiserem jogar, façam uma nova inscrição no app do atleta.</p>
     </Cartaz>
   );
 }
@@ -166,7 +166,15 @@ function Formulario({ url, dados, itens, onCobranca, recarregar }: { url: string
     <form onSubmit={pagar} noValidate className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
       {prazo && (
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
-          <strong>Pague até {textoDoPrazo(new Date(prazo))}.</strong> Basta um dos dois pagar para garantir a vaga da dupla.
+          {new Date(prazo) > new Date() ? (
+            <>
+              <strong>Pague até {textoDoPrazo(new Date(prazo))}.</strong> Basta um dos dois pagar para garantir a vaga da dupla.
+            </>
+          ) : (
+            <>
+              <strong>O prazo para pagar terminou, mas vocês continuam inscritos.</strong> Paguem agora para garantir a vaga: se a categoria encher, ela pode passar para outra dupla.
+            </>
+          )}
         </p>
       )}
       <fieldset className="space-y-2" disabled={enviando}>

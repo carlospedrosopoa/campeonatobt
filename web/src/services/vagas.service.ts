@@ -6,7 +6,8 @@ import { prazoDaVaga } from "@/lib/vaga-prazo";
 /**
  * Vagas com prazo para pagar. Vale so no torneio com `vagaPrazoHoras` e cobranca do Play Na Quadra:
  * PENDENTE = vaga reservada ate `vagaPrazo`; APROVADA = vaga garantida; FILA_ESPERA = sem vaga;
- * RECUSADA com `vagaPerdidaEm` = nao pagou no prazo.
+ * RECUSADA com `vagaPerdidaEm` = nao pagou no prazo e a vaga foi para a lista de espera.
+ * Vencido o prazo, a PENDENTE so perde a vaga quando a categoria esta cheia e ha dupla esperando (vagas-rotina).
  */
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -166,7 +167,7 @@ export async function exigirVagasDefinidas(categoriaId: string) {
     .from(inscricoes)
     .where(and(eq(inscricoes.categoriaId, categoriaId), eq(inscricoes.status, "PENDENTE"), sql`${inscricoes.vagaPrazo} is not null`));
   if (n > 0) {
-    throw new Error(`${n === 1 ? "Uma dupla ainda tem" : `${n} duplas ainda têm`} prazo para pagar. Garanta a vaga ou exclua a inscrição antes de montar os grupos.`);
+    throw new Error(`${n === 1 ? "Uma dupla ainda não pagou" : `${n} duplas ainda não pagaram`} a inscrição. Garanta a vaga ou exclua a inscrição antes de montar os grupos.`);
   }
 }
 
