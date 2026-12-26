@@ -10,11 +10,11 @@ export async function Navbar() {
   const appAtletaUrl = getAppAtletaUrl();
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/95 text-slate-900 backdrop-blur">
+    <header className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white text-slate-900">
       <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-6">
-        <Link href="/" className="flex items-center gap-2 font-bold text-xl text-primary">
-          <Image src="/playnaquadra-logo.png" alt="Play Na Quadra" width={36} height={36} className="h-9 w-9 rounded-lg object-cover" />
-          <span>Play Na Quadra - Competições</span>
+        <Link href="/" className="flex items-center gap-3">
+          <Image src="/logos/play-na-quadra.png" alt="Play Na Quadra" width={480} height={269} priority className="h-11 w-auto" />
+          <span className="border-l border-slate-300 pl-3 text-base font-semibold text-[#0c2340]">Competições</span>
         </Link>
         
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
