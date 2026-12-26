@@ -201,15 +201,11 @@ export default async function LigaPublicaPage(props: Props) {
 
   const hrefApp = getAppAtletaUrl();
   const comIdealizador = (await props.params).slug === LIGA_DO_CARLAO;
-  const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   const etapas = liga.temporadas.flatMap((t) => t.etapas);
-  // a proxima etapa e a do torneio mais perto; junta as outras categorias dela que ainda vao acontecer
-  const futuras = liga.temporadas
-    .flatMap((t) => t.etapas.map((e) => ({ ...e, temporadaId: t.id })))
-    .filter((e) => e.situacao !== "ENCERRADA" && e.situacao !== "CANCELADA" && (e.semData || e.dias[e.dias.length - 1] >= hoje));
-  const proxima = [...futuras].sort((a, b) => a.dias[0].localeCompare(b.dias[0]))[0];
-  const proximas = futuras.filter((e) => e.temporadaId === proxima.temporadaId && e.numero === proxima.numero);
-  const mesmaData = proximas.every((e) => textoQuando(e) === textoQuando(proxima));
+  // primeira linha curta da descricao vira chamada, em destaque
+  const linhas = (liga.descricao ?? "").split("\n");
+  const chamada = linhas.length > 1 && linhas[0].length <= 90 ? linhas[0] : null;
+  const descricao = chamada ? linhas.slice(1).join("\n") : liga.descricao;
   const temInscricao = etapas.some((e) => e.situacao === "INSCRICOES");
   const nadaAberto = etapas.every((e) => e.situacao === "EM_BREVE" || e.situacao === "CANCELADA");
   // antes da primeira etapa a tabela viria vazia: so as regras aparecem
@@ -267,21 +263,10 @@ export default async function LigaPublicaPage(props: Props) {
             )}
             <div>
               <h1 className="text-balance text-3xl font-bold tracking-tight sm:text-5xl">{liga.nome}</h1>
-              {liga.descricao && <p className="mt-3 max-w-2xl whitespace-pre-line text-slate-200">{liga.descricao}</p>}
+              {chamada && <p className="mt-3 max-w-2xl text-balance text-xl font-semibold sm:text-2xl">{chamada}</p>}
+              {descricao && <p className="mt-3 max-w-2xl whitespace-pre-line text-slate-200">{descricao}</p>}
             </div>
           </div>
-          {proximas.length > 0 && (
-            <div className="mt-8 rounded-2xl bg-white/10 p-4 sm:p-5">
-              <p className="text-sm text-slate-300">
-                Próxima: {proxima.numero}ª Etapa{mesmaData && ` · ${textoQuando(proxima)}`}
-              </p>
-              <ul className="mt-1 space-y-1 text-lg font-semibold">
-                {proximas.map((e) => (
-                  <li key={e.id}>{[e.nivel && `Categoria ${e.nivel}`, e.arena, !mesmaData && textoQuando(e)].filter(Boolean).join(" · ")}</li>
-                ))}
-              </ul>
-            </div>
-          )}
           {nadaAberto && (
             <p className="mt-6 max-w-2xl text-slate-200">
               <strong className="text-white">Inscrições em breve.</strong> Elas serão feitas pelo aplicativo do atleta. Enquanto isso, confira as datas e como a Liga funciona.
