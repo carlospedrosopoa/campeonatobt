@@ -76,7 +76,7 @@ export function PagarInscricao({ codigo, inicial }: { codigo: string; inicial: O
             Já pago: {lista(pagos.map((i) => `${i.atleta} (${i.categoria})`))}
           </p>
         )}
-        <p className="text-center text-xs text-slate-500">Pagamento processado pelo Mercado Pago para o Play Na Quadra.</p>
+        <p className="text-center text-xs text-slate-500">Pagamento processado pelo Mercado Pago{dados.recebedor ? ` para ${dados.recebedor}` : ""}.</p>
       </div>
     </div>
   );
