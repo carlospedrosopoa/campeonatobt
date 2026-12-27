@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { gerarCapaLigaWebp, gerarCardLigaPng } from "@/lib/card-servidor";
+import { gerarCapaLigaWebp, gerarCardLigaPng, gerarFaixaArenasPng } from "@/lib/card-servidor";
 import { requireTournamentAdminBySlug } from "@/lib/torneio-admin-auth";
-import { cardLigaDoTorneio } from "@/services/card-liga.service";
+import { cardLigaDoTorneio, logosArenasDaTemporada } from "@/services/card-liga.service";
 import { torneiosService } from "@/services/torneios.service";
 
 export const runtime = "nodejs";
 
-/** Imagem da etapa da Liga: o fundo dos cards; ?tipo=divulgacao, o card pronto; ?tipo=capa ou faixa, a capa do torneio. Etapa oculta: so quem administra. */
+/** Imagem da etapa da Liga: o fundo dos cards; ?tipo=divulgacao, o card pronto; ?tipo=capa ou faixa, a capa do torneio; ?tipo=arenas, a tira com os logos das arenas. Etapa oculta: so quem administra. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   try {
     const { slug } = await params;
@@ -25,7 +25,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         headers: { "Content-Type": "image/webp", "Cache-Control": torneio.oculto ? "private, no-store" : "public, max-age=60, s-maxage=300, stale-while-revalidate=3600" },
       });
     }
-    const png = await gerarCardLigaPng(liga, tipo === "divulgacao" ? "divulgacao" : "fundo");
+    const png =
+      tipo === "arenas"
+        ? await gerarFaixaArenasPng(await logosArenasDaTemporada(torneio.id))
+        : await gerarCardLigaPng(liga, tipo === "divulgacao" ? "divulgacao" : "fundo");
     return new NextResponse(new Uint8Array(png), {
       headers: { "Content-Type": "image/png", "Cache-Control": torneio.oculto ? "private, no-store" : "public, max-age=60" },
     });

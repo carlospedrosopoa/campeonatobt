@@ -4,6 +4,7 @@ import { createCanvas, GlobalFonts, loadImage } from "@napi-rs/canvas";
 import {
   CARD_H,
   CARD_W,
+  FAIXA_ARENAS,
   desenharCardPartidaClassico,
   desenharCardPartidaNovo,
   layoutClassicoDoTorneio,
@@ -15,6 +16,7 @@ import {
   desenharCapaDivulgacao,
   desenharCapaLiga,
   desenharDivulgacaoEtapa,
+  desenharFaixaArenas,
   desenharFundoLiga,
   TAMANHO_CAPA,
   TAMANHO_DIVULGACAO,
@@ -86,6 +88,15 @@ async function desenharCardLiga(liga: CardLiga, tipo: "fundo" | "divulgacao" | T
 /** PNG da etapa da Liga: so o fundo dos outros cards ou a divulgacao completa. */
 export async function gerarCardLigaPng(liga: CardLiga, tipo: "fundo" | "divulgacao") {
   return (await desenharCardLiga(liga, tipo)).encode("png");
+}
+
+/** PNG transparente com os logos das arenas da temporada, para o card de dupla. */
+export async function gerarFaixaArenasPng(logosUrl: string[]) {
+  registrarFontes();
+  const logos = await Promise.all(logosUrl.map(carregarImagemServidor));
+  const canvas = createCanvas(CARD_W, FAIXA_ARENAS.h);
+  desenharFaixaArenas(canvas.getContext("2d") as unknown as CanvasRenderingContext2D, logos.filter((l) => l !== null), FONTES_CARD);
+  return canvas.encode("png");
 }
 
 /** Capa do torneio que e etapa da Liga, quando ninguem enviou um banner. */

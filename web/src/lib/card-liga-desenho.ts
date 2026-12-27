@@ -1,6 +1,6 @@
 // Fundo e divulgacao das etapas da Liga: topo claro (cor de papel do logo) e corpo azul, com a marca da Liga e da
 // arena sede. Sem depender do navegador, como match-card-desenho.ts.
-import { CARD_H, CARD_W, LARANJA_LIGA, caminhoArredondado, textoCabendo, type FontesCard, type ImagemCard } from "@/lib/match-card-desenho";
+import { CARD_H, CARD_W, FAIXA_ARENAS, LARANJA_LIGA, caminhoArredondado, textoCabendo, type FontesCard, type ImagemCard } from "@/lib/match-card-desenho";
 import { diaDoHorario, mesAno, partesDosDias, textoDias } from "@/lib/etapas-liga";
 
 const PAPEL = "#f5f2ea";
@@ -286,6 +286,21 @@ function desenharLogoArena(ctx: CanvasRenderingContext2D, logo: ImagemCard, x: n
   ctx.clip();
   ctx.drawImage(logo, x + (lado - lw) / 2, y + (lado - lh) / 2, lw, lh);
   ctx.restore();
+}
+
+/** Logos das arenas da temporada lado a lado, sem fundo: o card de dupla cola por cima do seu. */
+export function desenharFaixaArenas(ctx: CanvasRenderingContext2D, logos: ImagemCard[], fontes: FontesCard) {
+  if (!logos.length) return;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(255,255,255,0.8)";
+  ctx.font = `700 30px ${fontes.titulo}`;
+  ctx.fillText("ARENAS DA LIGA", CARD_W / 2, 17);
+  const n = logos.length;
+  const vao = n > 5 ? 20 : 44;
+  const lado = Math.min(118, (W - vao * (n - 1)) / n);
+  const x = (CARD_W - n * lado - (n - 1) * vao) / 2;
+  logos.forEach((l, i) => desenharLogoArena(ctx, l, x + i * (lado + vao), FAIXA_ARENAS.h - 126, lado));
 }
 
 export const TAMANHO_DIVULGACAO = { w: 1200, h: 630 } as const;
