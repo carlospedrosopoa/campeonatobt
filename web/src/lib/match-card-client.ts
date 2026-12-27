@@ -67,6 +67,8 @@ type InscricaoCardInfo = {
 };
 
 type GerarCardInscricaoParams = {
+  /** ainda sem pagar: o card diz "inscrita", nao "confirmada" */
+  vagaSoReservada?: boolean;
   torneioNome: string;
   /** modelo do card escolhido no torneio (NOVO | CLASSICO) */
   layout?: string | null;
@@ -434,7 +436,7 @@ async function gerarCardInscricaoClassico(params: GerarCardInscricaoParams) {
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#dcfce7";
   ctx.font = ehTipo2 ? "900 56px Inter, Arial, sans-serif" : "900 48px Inter, Arial, sans-serif";
-  ctx.fillText("DUPLA CONFIRMADA", width / 2, ehTipo2 ? 560 : 520);
+  ctx.fillText(params.vagaSoReservada ? "DUPLA INSCRITA" : "DUPLA CONFIRMADA", width / 2, ehTipo2 ? 560 : 520);
 
   ctx.fillStyle = "#ffffff";
   ctx.font = ehTipo2 ? "800 44px Inter, Arial, sans-serif" : "800 38px Inter, Arial, sans-serif";
@@ -1030,7 +1032,9 @@ async function gerarCardInscricaoNovo(params: GerarCardInscricaoParams) {
   const ehTipo2 = params.tipoCardInscricao === "TIPO_2";
 
   // Selo + categoria
-  const selo = atletas.length === 1 ? "INSCRIÇÃO CONFIRMADA" : "DUPLA CONFIRMADA";
+  const selo = params.vagaSoReservada
+    ? atletas.length === 1 ? "ATLETA INSCRITO" : "DUPLA INSCRITA"
+    : atletas.length === 1 ? "INSCRIÇÃO CONFIRMADA" : "DUPLA CONFIRMADA";
   ctx.font = `700 46px ${fontes.titulo}`;
   const seloW = ctx.measureText(selo).width + 72;
   const seloH = 72;
