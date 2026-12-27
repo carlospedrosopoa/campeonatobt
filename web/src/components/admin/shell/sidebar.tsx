@@ -21,6 +21,7 @@ import {
   MessageSquare,
   SlidersHorizontal,
   Trophy,
+  Wallet,
   UserCog,
   Users,
 } from "lucide-react";
@@ -120,6 +121,9 @@ export function SidebarConteudo({
           </NavItem>
           <NavItem href="/admin/torneios" icon={<Trophy />} active={pathname.startsWith("/admin/torneios")} onNavigate={onNavigate}>
             Torneios
+          </NavItem>
+          <NavItem href="/admin/recebimentos" icon={<Wallet />} active={pathname.startsWith("/admin/recebimentos")} onNavigate={onNavigate}>
+            Recebimentos
           </NavItem>
           {isAdmin && (
             <>

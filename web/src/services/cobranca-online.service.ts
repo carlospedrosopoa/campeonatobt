@@ -8,6 +8,7 @@ import {
   equipeIntegrantes,
   inscricaoPagamentos,
   inscricoes,
+  ligaEtapas,
   torneios,
   usuarios,
 } from "@/db/schema";
@@ -15,7 +16,8 @@ import { ehEmailAvulso } from "@/lib/atleta-avulso";
 import { lerCodigoPagamento } from "@/lib/link-pagamento";
 import { PRAZOS_VAGA } from "@/lib/vaga-prazo";
 import { garantirAoPagar, posicoesNaFila, reabrirPrazo } from "@/services/vagas.service";
-import { ErroHub, chavePublicaMercadoPago, consultarPagamentoHub, criarPagamentoHub, hubConfigurado, type SituacaoHub } from "@/lib/hub-pagamentos";
+import { contaDoOrganizador, recebedor } from "@/services/contas-recebimento.service";
+import { ErroHub, contaDoPlay, consultarPagamentoHub, criarPagamentoHub, type SituacaoHub } from "@/lib/hub-pagamentos";
 
 export class ErroCobranca extends Error {
   constructor(
@@ -111,7 +113,7 @@ async function semVaga(torneioId: string, usuarioId: string) {
 
 async function torneioQueCobra(torneioId: string) {
   const [t] = await db
-    .select({ id: torneios.id, nome: torneios.nome, status: torneios.status, logoUrl: torneios.logoUrl, cobrancaPor: torneios.cobrancaPor, cobrancaFormas: torneios.cobrancaFormas, vagaPrazoHoras: torneios.vagaPrazoHoras })
+    .select({ id: torneios.id, nome: torneios.nome, status: torneios.status, logoUrl: torneios.logoUrl, cobrancaPor: torneios.cobrancaPor, cobrancaFormas: torneios.cobrancaFormas, cobrancaContaId: torneios.cobrancaContaId, organizadorId: torneios.organizadorId, vagaPrazoHoras: torneios.vagaPrazoHoras })
     .from(torneios)
     .where(eq(torneios.id, torneioId))
     .limit(1);
@@ -125,7 +127,8 @@ export async function opcoesDePagamento(torneioId: string, usuarioId: string) {
   const t = await torneioQueCobra(torneioId);
   const [atleta] = await db.select({ nome: usuarios.nome, email: usuarios.email }).from(usuarios).where(eq(usuarios.id, usuarioId)).limit(1);
   if (!atleta) throw new ErroCobranca("Atleta não encontrado", 404);
-  const online = t.cobrancaPor === "PLAY" && t.status !== "CANCELADO" && hubConfigurado();
+  const quem = t.cobrancaPor === "PLAY" ? await recebedor(t.cobrancaContaId) : null;
+  const online = Boolean(quem?.conta) && t.status !== "CANCELADO";
   const metodos = online ? metodosDoTorneio(t.cobrancaFormas) : [];
   return {
     torneio: { id: t.id, nome: t.nome, logoUrl: t.logoUrl, cancelado: t.status === "CANCELADO" },
@@ -135,7 +138,9 @@ export async function opcoesDePagamento(torneioId: string, usuarioId: string) {
     cobrancaPor: t.cobrancaPor,
     online,
     metodos,
-    chavePublica: metodos.includes("CARTAO") ? chavePublicaMercadoPago() : null,
+    /** para quem o atleta paga */
+    recebedor: quem?.nome ?? null,
+    chavePublica: metodos.includes("CARTAO") ? (quem?.conta?.publicKey ?? null) : null,
     itens: (await itensDoAtleta(torneioId, usuarioId)).map((i) => ({ ...i, meu: i.usuarioId === usuarioId })),
     semVaga: online && t.vagaPrazoHoras ? await semVaga(torneioId, usuarioId) : [],
     aberta: online ? await cobrancaAberta(torneioId, usuarioId) : null,
@@ -195,7 +200,8 @@ export type PedidoCobranca = {
 export async function criarCobranca(p: PedidoCobranca) {
   const t = await torneioQueCobra(p.torneioId);
   if (t.cobrancaPor !== "PLAY") throw new ErroCobranca("As inscrições deste torneio são cobradas pela arena");
-  if (!hubConfigurado()) throw new ErroCobranca("O pagamento online ainda não está disponível", 503);
+  const { conta } = await recebedor(t.cobrancaContaId);
+  if (!conta) throw new ErroCobranca("O pagamento online ainda não está disponível", 503);
   if (t.status === "CANCELADO") throw new ErroCobranca("Este torneio foi cancelado");
   const metodo = String(p.metodo ?? "").toUpperCase() as Metodo;
   if (metodo !== "PIX" && metodo !== "CARTAO") throw new ErroCobranca("Escolha Pix ou cartão");
@@ -293,6 +299,7 @@ export async function criarCobranca(p: PedidoCobranca) {
 
   try {
     const r = await criarPagamentoHub({
+      conta,
       pedido: `INSC-${nova.id}`,
       valorCentavos: centavos(total),
       descricao: nova.descricao,
@@ -498,6 +505,30 @@ export async function acompanharCobranca(id: string, usuarioId: string, torneioI
   return verCobranca(id);
 }
 
+export type QuemCobra = "ARENA" | "PLAY" | "ORGANIZADOR";
+const quemCobra = (por: "ARENA" | "PLAY", contaId: string | null): QuemCobra => (por === "PLAY" && contaId ? "ORGANIZADOR" : por);
+
+/** Configuracao da cobranca para a tela da organizacao. */
+export async function verConfiguracao(torneioId: string) {
+  const t = await torneioQueCobra(torneioId);
+  const [org] = await db.select({ nome: usuarios.nome }).from(usuarios).where(eq(usuarios.id, t.organizadorId)).limit(1);
+  const atual = t.cobrancaPor === "PLAY" ? await recebedor(t.cobrancaContaId) : null;
+  return {
+    cobrancaPor: quemCobra(t.cobrancaPor, t.cobrancaContaId),
+    cobrancaFormas: t.cobrancaFormas,
+    vagaPrazoHoras: t.vagaPrazoHoras,
+    playDisponivel: Boolean(contaDoPlay()),
+    organizador: { id: t.organizadorId, nome: org?.nome ?? "", temConta: Boolean(await contaDoOrganizador(t.organizadorId)) },
+    /** dono da conta em uso; pode nao ser mais o organizador principal */
+    recebedor: atual ? { nome: atual.nome, pronto: Boolean(atual.conta) } : null,
+  };
+}
+
+/** Os links de pagamento do torneio funcionam agora. */
+export async function cobrancaNoAr(t: { cobrancaPor: string; cobrancaContaId: string | null; status: string }) {
+  return t.cobrancaPor === "PLAY" && t.status !== "CANCELADO" && Boolean((await recebedor(t.cobrancaContaId)).conta);
+}
+
 /** Pagamentos online do torneio para o organizador, com os que precisam de atencao. */
 export async function listarCobrancas(torneioId: string) {
   await sincronizarPendentes(eq(cobrancasOnline.torneioId, torneioId));
@@ -525,14 +556,22 @@ export async function listarCobrancas(torneioId: string) {
 
 /**
  * Troca quem cobra ou as formas aceitas. Quem cobra so muda antes do primeiro pagamento:
- * o repasse da etapa parte de um lado so.
+ * o repasse da etapa parte de um lado so. ORGANIZADOR e a cobranca online na conta dele:
+ * no banco, PLAY com a conta preenchida.
  */
 export async function definirCobranca(torneioId: string, d: { cobrancaPor?: unknown; cobrancaFormas?: unknown; vagaPrazoHoras?: unknown }) {
-  const por = d.cobrancaPor === "PLAY" ? "PLAY" : "ARENA";
+  const naContaDele = d.cobrancaPor === "ORGANIZADOR";
+  const por = d.cobrancaPor === "PLAY" || naContaDele ? "PLAY" : "ARENA";
   const formas = d.cobrancaFormas === "PIX_CARTAO" ? "PIX_CARTAO" : "PIX";
   const t = await torneioQueCobra(torneioId);
-  if (por !== t.cobrancaPor) {
-    if (por === "PLAY" && !hubConfigurado()) throw new ErroCobranca("Cadastre no servidor a conta do Mercado Pago do Play Na Quadra antes de usar a cobrança online");
+  const contaId = naContaDele ? await contaDoOrganizador(t.organizadorId) : null;
+  if (naContaDele && !contaId) throw new ErroCobranca("O organizador principal deste torneio ainda não cadastrou a conta do Mercado Pago dele em Recebimentos");
+  if (contaId) {
+    const [etapa] = await db.select({ id: ligaEtapas.id }).from(ligaEtapas).where(eq(ligaEtapas.torneioId, torneioId)).limit(1);
+    if (etapa) throw new ErroCobranca("Etapa de liga divide o valor com a arena sede: escolha a arena ou o Play Na Quadra");
+  }
+  if (por !== t.cobrancaPor || contaId !== t.cobrancaContaId) {
+    if (por === "PLAY" && !contaId && !contaDoPlay()) throw new ErroCobranca("Cadastre no servidor a conta do Mercado Pago do Play Na Quadra antes de usar a cobrança online");
     await sincronizarPendentes(eq(cobrancasOnline.torneioId, torneioId));
     const [paga] = await db
       .select({ id: inscricaoPagamentos.id })
@@ -558,7 +597,7 @@ export async function definirCobranca(torneioId: string, d: { cobrancaPor?: unkn
   const horas = por !== "PLAY" ? null : d.vagaPrazoHoras === undefined ? t.vagaPrazoHoras : d.vagaPrazoHoras === null ? null : Number(d.vagaPrazoHoras);
   if (horas !== null && !PRAZOS_VAGA.includes(horas as any)) throw new ErroCobranca("Escolha um prazo da lista");
   await db.transaction(async (tx) => {
-    await tx.update(torneios).set({ cobrancaPor: por, cobrancaFormas: formas, vagaPrazoHoras: horas, atualizadoEm: new Date() }).where(eq(torneios.id, torneioId));
+    await tx.update(torneios).set({ cobrancaPor: por, cobrancaContaId: contaId, cobrancaFormas: formas, vagaPrazoHoras: horas, atualizadoEm: new Date() }).where(eq(torneios.id, torneioId));
     // sem prazo, quem tinha vaga reservada fica com ela
     if (horas === null && t.vagaPrazoHoras) {
       await tx
@@ -567,5 +606,5 @@ export async function definirCobranca(torneioId: string, d: { cobrancaPor?: unkn
         .where(and(eq(inscricoes.torneioId, torneioId), eq(inscricoes.status, "PENDENTE"), sql`${inscricoes.vagaPrazo} is not null`));
     }
   });
-  return { cobrancaPor: por, cobrancaFormas: formas, vagaPrazoHoras: horas };
+  return { cobrancaPor: quemCobra(por, contaId), cobrancaFormas: formas, vagaPrazoHoras: horas };
 }

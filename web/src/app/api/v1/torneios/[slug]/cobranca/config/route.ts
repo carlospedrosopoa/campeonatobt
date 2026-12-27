@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hubConfigurado } from "@/lib/hub-pagamentos";
 import { respostaErroCobranca, semCache } from "@/lib/resposta-cobranca";
 import { negarCriadorSmart, requireGlobalAdmin, requireTournamentAdminBySlug } from "@/lib/torneio-admin-auth";
-import { definirCobranca, listarCobrancas } from "@/services/cobranca-online.service";
+import { definirCobranca, listarCobrancas, verConfiguracao } from "@/services/cobranca-online.service";
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -16,11 +15,9 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     const { torneio, user } = acesso;
     return NextResponse.json(
       {
-        cobrancaPor: torneio.cobrancaPor,
-        cobrancaFormas: torneio.cobrancaFormas,
-        vagaPrazoHoras: torneio.vagaPrazoHoras,
+        ...(await verConfiguracao(torneio.id)),
         podeMudar: user.perfil === "ADMIN",
-        onlineDisponivel: hubConfigurado(),
+        souOrganizador: user.id === torneio.organizadorId,
         pagamentos: await listarCobrancas(torneio.id),
       },
       semCache

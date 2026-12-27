@@ -26,14 +26,19 @@ function config() {
   return { baseUrl, apiKey, token, webhookSecret };
 }
 
-export function chavePublicaMercadoPago() {
-  return (process.env.MERCADOPAGO_PUBLIC_KEY || "").trim() || null;
+/** Conta que recebe: a do Play Na Quadra ou a de um organizador. */
+export type ContaMercadoPago = { token: string; webhookSecret: string; publicKey: string };
+
+export function hubLigado() {
+  const c = config();
+  return Boolean(c.baseUrl && c.apiKey);
 }
 
-/** Tudo cadastrado para cobrar na conta do Play Na Quadra. */
-export function hubConfigurado() {
-  const c = config();
-  return Boolean(c.baseUrl && c.apiKey && c.token && c.webhookSecret && chavePublicaMercadoPago());
+/** Conta do Play Na Quadra; nulo se falta algo no servidor. */
+export function contaDoPlay(): ContaMercadoPago | null {
+  const { token, webhookSecret } = config();
+  const publicKey = (process.env.MERCADOPAGO_PUBLIC_KEY || "").trim();
+  return hubLigado() && token && webhookSecret && publicKey ? { token, webhookSecret, publicKey } : null;
 }
 
 export function chaveDoHub() {
@@ -76,6 +81,7 @@ const emReais = (centavos: unknown) => (typeof centavos === "number" ? centavos 
 export type SituacaoHub = { transacaoId: string; status: StatusHub; taxa: number | null };
 
 export async function criarPagamentoHub(p: {
+  conta: ContaMercadoPago;
   pedido: string;
   valorCentavos: number;
   descricao: string;
@@ -85,8 +91,7 @@ export async function criarPagamentoHub(p: {
   /** validade do Pix; o Mercado Pago aceita a partir de 30 minutos */
   pixMinutos?: number;
 }): Promise<SituacaoHub & { pixCopiaCola: string | null; pixExpiraEm: string | null }> {
-  if (!hubConfigurado()) throw new ErroHub("Pagamento online não configurado", false);
-  const { token, webhookSecret } = config();
+  const { token, webhookSecret } = p.conta;
   const json = await chamar(
     "/api/payments/create",
     {

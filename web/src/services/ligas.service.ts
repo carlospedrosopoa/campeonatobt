@@ -396,8 +396,9 @@ export async function excluirTemporada(ligaId: string, temporadaId: string) {
 export async function adicionarEtapa(ligaId: string, temporadaId: string, torneioId: unknown, nivel: unknown) {
   await garantirTemporada(ligaId, temporadaId);
   const tid = String(torneioId ?? "");
-  const [t] = await db.select({ id: torneios.id }).from(torneios).where(eq(torneios.id, tid)).limit(1);
+  const [t] = await db.select({ id: torneios.id, conta: torneios.cobrancaContaId }).from(torneios).where(eq(torneios.id, tid)).limit(1);
   if (!t) throw new ErroLiga("Torneio não encontrado");
+  if (t.conta) throw new ErroLiga("Este torneio recebe na conta do organizador. Na liga, quem cobra é a arena sede ou o Play Na Quadra: troque isso na cobrança do torneio.");
   try {
     const [e] = await db
       .insert(ligaEtapas)

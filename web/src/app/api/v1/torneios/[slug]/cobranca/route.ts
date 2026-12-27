@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { requireTournamentAdminBySlug, negarCriadorSmart } from "@/lib/torneio-admin-auth";
 import { db } from "@/db";
-import { hubConfigurado } from "@/lib/hub-pagamentos";
+import { cobrancaNoAr } from "@/services/cobranca-online.service";
 import { caminhoPagamento } from "@/lib/link-pagamento";
 import { categorias, equipeIntegrantes, equipes, inscricaoPagamentos, inscricoes, usuarios } from "@/db/schema";
 
@@ -117,7 +117,7 @@ export async function GET(
       });
     }
 
-    const online = torneio.cobrancaPor === "PLAY" && torneio.status !== "CANCELADO" && hubConfigurado();
+    const online = await cobrancaNoAr(torneio);
     const result = Array.from(atletas.values()).map((atleta) => {
       const total = atleta.itens.reduce((acc, item) => acc + Number(item.valor || 0), 0);
       const totalPendente = atleta.itens.reduce((acc, item) => acc + (item.pago ? 0 : Number(item.valor || 0)), 0);

@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, boolean, uuid, integer, decimal, json, date, pgEnum, unique, index } from 'drizzle-orm/pg-core';
+import { pgTable, serial, text, timestamp, boolean, uuid, integer, decimal, json, date, pgEnum, unique, index, type AnyPgColumn } from 'drizzle-orm/pg-core';
 
 // Enums
 export const perfilEnum = pgEnum('perfil_usuario', ['ADMIN', 'ORGANIZADOR', 'ATLETA']);
@@ -274,6 +274,8 @@ export const torneios = pgTable('torneios', {
   // quem cobra as inscricoes: a arena sede (comanda dela) ou o Play Na Quadra (online); formas so valem no PLAY
   cobrancaPor: text('cobranca_por').$type<'ARENA' | 'PLAY'>().default('ARENA').notNull(),
   cobrancaFormas: text('cobranca_formas').$type<'PIX' | 'PIX_CARTAO'>().default('PIX').notNull(),
+  // cobranca online: conta do organizador que recebe; nulo = conta do Play Na Quadra
+  cobrancaContaId: uuid('cobranca_conta_id').references((): AnyPgColumn => contasRecebimento.id),
   // horas para um dos dois pagar e garantir a vaga (so com cobrancaPor PLAY); nulo = sem prazo
   vagaPrazoHoras: integer('vaga_prazo_horas'),
   camisetaOpcoes: json('camiseta_opcoes').$type<string[]>(),
@@ -370,6 +372,19 @@ export const inscricaoPagamentos = pgTable('inscricao_pagamentos', {
 }));
 
 // Pagamento online de inscricoes pelo hub (Mercado Pago); registro de dinheiro, nao some com o torneio
+// conta do Mercado Pago do organizador (services/contas-recebimento.service.ts); segredos criptografados
+export const contasRecebimento = pgTable('contas_recebimento', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  usuarioId: uuid('usuario_id').references(() => usuarios.id, { onDelete: 'cascade' }).notNull().unique(),
+  mpContaId: text('mp_conta_id'),
+  mpApelido: text('mp_apelido'),
+  publicKey: text('public_key'),
+  tokenEnc: text('token_enc'),
+  webhookSecretEnc: text('webhook_secret_enc'),
+  criadoEm: timestamp('criado_em', { withTimezone: true }).defaultNow().notNull(),
+  atualizadoEm: timestamp('atualizado_em', { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const cobrancasOnline = pgTable('cobrancas_online', {
   id: uuid('id').defaultRandom().primaryKey(),
   torneioId: uuid('torneio_id').references(() => torneios.id, { onDelete: 'set null' }),

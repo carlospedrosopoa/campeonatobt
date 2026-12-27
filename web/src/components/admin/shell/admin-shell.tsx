@@ -17,6 +17,7 @@ type Migalha = { label: string; href?: string };
 function montarMigalhas(pathname: string, contexto: TorneioContexto | null): Migalha[] {
   const rota = interpretarRota(pathname);
   if (pathname === "/admin") return [{ label: "Painel" }];
+  if (pathname.startsWith("/admin/recebimentos")) return [{ label: "Recebimentos" }];
   if (pathname.startsWith("/admin/configuracoes")) {
     const m: Migalha[] = [{ label: "Configurações", href: "/admin/configuracoes" }];
     if (pathname.startsWith("/admin/configuracoes/organizadores")) {

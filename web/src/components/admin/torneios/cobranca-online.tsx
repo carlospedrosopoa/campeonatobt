@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CreditCard } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, type BadgeTone } from "@/components/admin/ui";
@@ -19,11 +20,14 @@ type Pagamento = {
   itens: { atleta: string; valor: number; problema: "DUPLICADO" | "SEM_INSCRICAO" | "SEM_VAGA" | null }[];
 };
 type Dados = {
-  cobrancaPor: "ARENA" | "PLAY";
+  cobrancaPor: "ARENA" | "PLAY" | "ORGANIZADOR";
   cobrancaFormas: "PIX" | "PIX_CARTAO";
   vagaPrazoHoras: number | null;
   podeMudar: boolean;
-  onlineDisponivel: boolean;
+  souOrganizador: boolean;
+  playDisponivel: boolean;
+  organizador: { nome: string; temConta: boolean };
+  recebedor: { nome: string; pronto: boolean } | null;
   pagamentos: Pagamento[];
 };
 
@@ -70,14 +74,16 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
   }, [carregar, atualizar]);
 
   if (!dados) return erro ? <Alert>{erro}</Alert> : null;
-  const mudou = por !== dados.cobrancaPor || formas !== dados.cobrancaFormas || (por === "PLAY" && horas !== dados.vagaPrazoHoras);
+  const online = por !== "ARENA";
+  const semConta = por === "ORGANIZADOR" && !dados.organizador.temConta;
+  const mudou = por !== dados.cobrancaPor || formas !== dados.cobrancaFormas || (online && horas !== dados.vagaPrazoHoras);
   const problemas = dados.pagamentos.filter((p) => p.status === "INCERTA" || (p.status === "PAGA" && p.itens.some((i) => i.problema)));
 
   async function salvar() {
     setSalvando(true);
     setErro(null);
     try {
-      const res = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cobrancaPor: por, cobrancaFormas: formas, vagaPrazoHoras: por === "PLAY" ? horas : null }) });
+      const res = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cobrancaPor: por, cobrancaFormas: formas, vagaPrazoHoras: online ? horas : null }) });
       const d = await res.json().catch(() => null);
       if (!res.ok) throw new Error(d?.error || "Falha ao salvar");
       await carregar();
@@ -95,8 +101,8 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
       <CardHeader
         title="Quem cobra as inscrições"
         description={
-          dados.cobrancaPor === "PLAY"
-            ? `Play Na Quadra, online · ${dados.cobrancaFormas === "PIX_CARTAO" ? "Pix e cartão de crédito à vista" : "só Pix"}${dados.vagaPrazoHoras ? ` · ${dados.vagaPrazoHoras} h para pagar e garantir a vaga` : ""}`
+          dados.cobrancaPor !== "ARENA"
+            ? `${dados.recebedor?.nome}, online · ${dados.cobrancaFormas === "PIX_CARTAO" ? "Pix e cartão de crédito à vista" : "só Pix"}${dados.vagaPrazoHoras ? ` · ${dados.vagaPrazoHoras} h para pagar e garantir a vaga` : ""}`
             : "Arena sede, pela comanda dela"
         }
       />
@@ -108,9 +114,10 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
               <select className={campo} value={por} onChange={(e) => setPor(e.target.value as Dados["cobrancaPor"])}>
                 <option value="ARENA">Arena sede (comanda)</option>
                 <option value="PLAY">Play Na Quadra (online)</option>
+                <option value="ORGANIZADOR">Organizador: {dados.organizador.nome} (online)</option>
               </select>
             </label>
-            {por === "PLAY" && (
+            {online && (
               <label className="block min-w-0 flex-1 basis-56 space-y-1">
                 <span className="text-[13px] font-bold text-ink">Formas aceitas</span>
                 <select className={campo} value={formas} onChange={(e) => setFormas(e.target.value as Dados["cobrancaFormas"])}>
@@ -119,7 +126,7 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
                 </select>
               </label>
             )}
-            {por === "PLAY" && (
+            {online && (
               <label className="block min-w-0 flex-1 basis-56 space-y-1">
                 <span className="text-[13px] font-bold text-ink">Prazo para garantir a vaga</span>
                 <select className={campo} value={horas ?? ""} onChange={(e) => setHoras(e.target.value ? Number(e.target.value) : null)}>
@@ -132,20 +139,41 @@ export function CobrancaOnline({ slug, atualizar, onPagamentos }: { slug: string
                 </select>
               </label>
             )}
-            <Button variant="primary" disabled={!mudou || salvando} onClick={() => void salvar()}>
+            <Button variant="primary" disabled={!mudou || salvando || semConta} onClick={() => void salvar()}>
               {salvando ? "Salvando…" : "Salvar"}
             </Button>
           </div>
         )}
-        {por === "PLAY" && !dados.onlineDisponivel && (
+        {por === "PLAY" && !dados.playDisponivel && (
           <p className="text-[13px] text-[#8a5a00]">A conta do Mercado Pago do Play Na Quadra ainda não está cadastrada no servidor. Sem ela, não há cobrança online.</p>
         )}
-        {por === "PLAY" && dados.cobrancaPor === "ARENA" && (
+        {semConta && (
+          <p className="text-[13px] text-[#8a5a00]">
+            {dados.souOrganizador ? (
+              <>
+                Cadastre primeiro a sua conta do Mercado Pago em{" "}
+                <Link href="/admin/recebimentos" className="font-bold underline">
+                  Recebimentos
+                </Link>
+                .
+              </>
+            ) : (
+              <>{dados.organizador.nome} precisa entrar com o próprio login e cadastrar a conta do Mercado Pago em Recebimentos.</>
+            )}
+          </p>
+        )}
+        {por === "ORGANIZADOR" && !semConta && (
+          <p className="text-[13px] text-ink-2">O valor das inscrições cai direto na conta do Mercado Pago de {dados.organizador.nome}. Não há repasse do Play Na Quadra.</p>
+        )}
+        {dados.cobrancaPor === "ORGANIZADOR" && dados.recebedor && !dados.recebedor.pronto && (
+          <Alert>A conta do Mercado Pago de {dados.recebedor.nome} não está disponível: os atletas não conseguem pagar agora.</Alert>
+        )}
+        {online && dados.cobrancaPor === "ARENA" && (
           <p className="text-[13px] text-[#8a5a00]">
             A arena deixa de gerar comandas deste torneio. Se ela já gerou alguma, peça para cancelar antes: o atleta seria cobrado duas vezes.
           </p>
         )}
-        {por === "PLAY" && horas !== null && (
+        {online && horas !== null && (
           <p className="text-[13px] text-ink-2">
             A dupla reserva a vaga ao se inscrever e a garante quando um dos dois paga. Passado o prazo, a dupla continua inscrita e pode pagar, mas perde a vaga se a categoria encher e houver outra dupla na lista de espera. Nenhuma vaga cai entre 22h e 9h.
             {dados.vagaPrazoHoras === null && " Vale para as próximas inscrições; quem já está inscrito continua com a vaga."}
