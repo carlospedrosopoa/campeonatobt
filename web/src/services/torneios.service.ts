@@ -1,4 +1,3 @@
-import { logosDaLiga, urlFundoLiga } from "@/services/card-liga.service";
 import { db } from "@/db";
 import {
   apoiadores,
@@ -328,13 +327,6 @@ export class TorneiosService {
           modeloTorneio: normalizeModeloTorneio(row.modeloTorneio, row.superCampeonato),
         }))
       );
-  }
-
-  async listarRecentesPublicos() {
-    const lista = await this.listarPublicos({ limit: 10, offset: 0 });
-    // etapa da Liga sem banner enviado: capa desenhada pelo sistema
-    const daLiga = await logosDaLiga(lista.filter((t) => !t.bannerUrl).map((t) => t.id));
-    return lista.map((t) => (daLiga.has(t.id) ? { ...t, bannerUrl: `${urlFundoLiga(t.slug)}?tipo=capa` } : t));
   }
 
   async buscarPorSlug(slug: string) {

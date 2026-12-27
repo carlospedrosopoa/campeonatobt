@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categorias, esportes, inscricoes, ligaEtapas, partidas, torneios } from "@/db/schema";
-import { semDataDefinida } from "@/lib/etapas-liga";
+import { diasDaEtapa, semDataDefinida } from "@/lib/etapas-liga";
 import { logosDaLiga, urlFundoLiga } from "@/services/card-liga.service";
 import { OCUPAM_VAGA } from "@/services/vagas.service";
 
@@ -15,6 +15,8 @@ export type TorneioPublico = {
   dataFim: string;
   /** a arena ainda nao definiu o dia: so o mes de dataInicio vale */
   semData: boolean;
+  /** etapa da Liga: dias com jogos, pelas categorias */
+  dias: string[] | null;
   local: string;
   esporte: string | null;
   bannerUrl: string | null;
@@ -77,6 +79,7 @@ export async function listarTorneiosPublicos(): Promise<TorneioPublico[]> {
       esporte: esportes.nome,
       cobrancaPor: torneios.cobrancaPor,
       vagaPrazoHoras: torneios.vagaPrazoHoras,
+      etapaId: ligaEtapas.id,
       dataProvisoria: ligaEtapas.dataProvisoria,
     })
     .from(torneios)
@@ -88,7 +91,7 @@ export async function listarTorneiosPublicos(): Promise<TorneioPublico[]> {
 
   const ids = linhas.map((l) => l.id);
   const [cats, jogos, inscritos, daLiga] = await Promise.all([
-    db.select({ id: categorias.id, torneioId: categorias.torneioId, vagas: categorias.vagasMaximas }).from(categorias).where(inArray(categorias.torneioId, ids)),
+    db.select({ id: categorias.id, torneioId: categorias.torneioId, vagas: categorias.vagasMaximas, dataHorario: categorias.dataHorario }).from(categorias).where(inArray(categorias.torneioId, ids)),
     db
       .select({
         categoriaId: partidas.categoriaId,
@@ -116,23 +119,29 @@ export async function listarTorneiosPublicos(): Promise<TorneioPublico[]> {
     const abertas = minhas.filter((c) => !jogosPorCategoria.has(c.id));
     const meusJogos = minhas.flatMap((c) => jogosPorCategoria.get(c.id) ?? []);
     const ultimoJogo = meusJogos.reduce<string | null>((m, j) => (j.ultimo && (!m || j.ultimo > m) ? j.ultimo : m), null);
-    const situacao = situacaoDoTorneio({ ...l, categoriasAbertas: abertas.length, ultimoJogo, hoje, limiteSemJogo });
+    const semData = semDataDefinida(l);
+    const dias = l.etapaId && !semData ? diasDaEtapa(minhas.map((c) => c.dataHorario), l.dataInicio) : null;
+    // no cadastro, o inicio pode estar depois do fim
+    const datas = [...(dias ?? []), l.dataInicio, l.dataFim].sort();
+    const [dataInicio, dataFim] = [datas[0], datas[datas.length - 1]];
+    const situacao = situacaoDoTorneio({ ...l, dataInicio, dataFim, categoriasAbertas: abertas.length, ultimoJogo, hoje, limiteSemJogo });
     if (!situacao) return [];
     return [
       {
         id: l.id,
         nome: l.nome.trim(),
         slug: l.slug,
-        dataInicio: l.dataInicio,
-        dataFim: l.dataFim,
-        semData: semDataDefinida(l),
+        dataInicio,
+        dataFim,
+        semData,
+        dias,
         local: l.local.trim(),
         esporte: l.esporte,
         // etapa da Liga sem banner enviado: capa desenhada pelo sistema
         bannerUrl: l.bannerUrl || (daLiga.has(l.id) ? `${urlFundoLiga(l.slug)}?tipo=capa` : null),
         situacao,
         cancelado: l.status === "CANCELADO",
-        prorrogado: situacao === "ANDAMENTO" && l.dataFim < hoje,
+        prorrogado: situacao === "ANDAMENTO" && dataFim < hoje,
         categorias: minhas.length,
         vagas: abertas.some((c) => c.vagas === null)
           ? null
@@ -144,6 +153,8 @@ export async function listarTorneiosPublicos(): Promise<TorneioPublico[]> {
   });
 
   // o que vem pela frente: o mais proximo primeiro; o resto ja esta do mais recente para o mais antigo
-  const futuros = lista.filter((t) => t.situacao === "INSCRICOES" || t.situacao === "EM_BREVE").reverse();
+  const futuros = lista
+    .filter((t) => t.situacao === "INSCRICOES" || t.situacao === "EM_BREVE")
+    .sort((a, b) => a.dataInicio.localeCompare(b.dataInicio));
   return [...futuros, ...lista.filter((t) => t.situacao === "ANDAMENTO" || t.situacao === "ENCERRADO")];
 }
