@@ -3,6 +3,7 @@
 import {
   CARD_W,
   CARD_H,
+  FAIXA_ARENAS,
   MARGEM_BASE,
   MARGEM_TOPO,
   corDestaque,
@@ -1083,6 +1084,11 @@ async function gerarCardInscricaoNovo(params: GerarCardInscricaoParams) {
   const margemX = 90;
   const larguraUtil = CARD_W - margemX * 2;
 
+  // Liga: arenas da temporada embaixo; sem a tira, o card sai como antes
+  const faixaArenas = ehFundoLiga(params.templateUrl) ? await carregarImagem(`${params.templateUrl}?tipo=arenas`) : null;
+  const base = faixaArenas ? FAIXA_ARENAS.topo : MARGEM_BASE;
+  if (faixaArenas) ctx.drawImage(faixaArenas, 0, FAIXA_ARENAS.topo);
+
   // Programacao das categorias (tipo 1) — limitada ao espaco livre acima dos patrocinadores
   const categoriaAtualNormalizada = normalizeCardText(params.categoriaNome);
   const programacao =
@@ -1099,7 +1105,7 @@ async function gerarCardInscricaoNovo(params: GerarCardInscricaoParams) {
     const tituloH = 56;
     const linhaH = 54;
     const colunas = programacao.length === 1 ? 1 : 2;
-    const linhasDisponiveis = Math.max(1, Math.floor((MARGEM_BASE - y - tituloH - 20) / linhaH));
+    const linhasDisponiveis = Math.max(1, Math.floor((base - y - tituloH - 20) / linhaH));
     const maxItens = linhasDisponiveis * colunas;
     const idxAtual = programacao.findIndex(
       (c) => c.id === params.inscricao.categoriaId || normalizeCardText(c.nome) === categoriaAtualNormalizada,
@@ -1145,7 +1151,7 @@ async function gerarCardInscricaoNovo(params: GerarCardInscricaoParams) {
   } else if (params.inscricao.categoriaDataHorario) {
     const quando = formatarDataProgramacao(params.inscricao.categoriaDataHorario);
     const alturaBox = 96;
-    if (y + alturaBox <= MARGEM_BASE) {
+    if (y + alturaBox <= base) {
       desenharBloco(ctx, margemX, y, larguraUtil, alturaBox);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";

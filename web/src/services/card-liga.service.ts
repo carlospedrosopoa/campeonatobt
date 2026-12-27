@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { arenas, categorias, ligaEtapas, ligaTemporadas, ligas, torneios } from "@/db/schema";
 import { getAppAtletaUrl } from "@/lib/app-atleta-url";
@@ -49,6 +49,37 @@ export async function logosDaLiga(torneioIds: string[]) {
     .innerJoin(ligas, eq(ligas.id, ligaTemporadas.ligaId))
     .where(inArray(ligaEtapas.torneioId, torneioIds));
   return new Map(linhas.map((l) => [l.torneioId, l.logoUrl]));
+}
+
+/** Logos das arenas que sediam a temporada deste torneio: a sede dele primeiro, as outras por data. */
+export async function logosArenasDaTemporada(torneioId: string): Promise<string[]> {
+  const [etapa] = await db
+    .select({ temporadaId: ligaEtapas.temporadaId, sede: torneios.pointIdSede })
+    .from(ligaEtapas)
+    .innerJoin(torneios, eq(torneios.id, ligaEtapas.torneioId))
+    .where(eq(ligaEtapas.torneioId, torneioId))
+    .limit(1);
+  if (!etapa) return [];
+  const linhas = await db
+    .select({ sede: torneios.pointIdSede })
+    .from(ligaEtapas)
+    .innerJoin(torneios, eq(torneios.id, ligaEtapas.torneioId))
+    .where(and(eq(ligaEtapas.temporadaId, etapa.temporadaId), isNotNull(torneios.pointIdSede), ne(torneios.status, "CANCELADO")))
+    .orderBy(asc(torneios.dataInicio), asc(torneios.nome));
+  const sedes = [...new Set([etapa.sede, ...linhas.map((l) => l.sede)].filter((s) => s !== null))];
+  if (!sedes.length) return [];
+  const [play, copias] = await Promise.all([
+    arenasDoPlay(),
+    db
+      .select({ pointId: arenas.pointId, logoUrl: arenas.logoUrl })
+      .from(arenas)
+      .where(and(inArray(arenas.pointId, sedes), isNotNull(arenas.logoUrl)))
+      .orderBy(desc(arenas.criadoEm)),
+  ]);
+  return sedes.flatMap((s) => {
+    const url = play.find((a) => a.id === s)?.logoUrl ?? copias.find((c) => c.pointId === s)?.logoUrl;
+    return url ? [logoNoCard(url)] : [];
+  });
 }
 
 /** O que os cards da etapa mostram; null se o torneio nao e etapa de liga. */

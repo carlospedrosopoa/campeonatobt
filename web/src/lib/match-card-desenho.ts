@@ -251,6 +251,9 @@ export function ehFundoLiga(templateUrl?: string | null) {
   return /\/card-liga$/.test(templateUrl ?? "");
 }
 
+/** Tira transparente com os logos das arenas da Liga (?tipo=arenas), encaixada acima do corte inclinado do fundo. */
+export const FAIXA_ARENAS = { h: 170, topo: 1480 } as const;
+
 const destaquePorCard = new WeakMap<object, string>();
 
 /** Chamar ao desenhar o template: na Liga o destaque do card e laranja. */
