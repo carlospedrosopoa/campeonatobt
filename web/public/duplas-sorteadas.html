@@ -36,6 +36,7 @@ input{font:16px Rubik,system-ui,sans-serif;color:inherit}
 #names{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px 16px;margin:16px 0}
 #names label{display:grid;grid-template-columns:28px 1fr;align-items:center;font-weight:700}
 #names input{height:46px;padding:0 12px;border:0;border-radius:8px;background:#fff;color:#0c2b31}
+textarea{width:100%;font:16px Rubik,system-ui,sans-serif;padding:12px;border:0;border-radius:8px;background:#fff;color:#0c2b31;margin-bottom:10px}
 .msg{min-height:24px;font-weight:500}
 table{width:100%;border-collapse:collapse;margin-top:14px}
 th{text-align:right;font-size:14px;color:var(--mut);font-weight:500}td{text-align:right;font-size:18px;font-variant-numeric:tabular-nums}
@@ -54,7 +55,8 @@ ul{padding-left:20px;margin:10px 0}li{margin:6px 0}
 <section id="setup">
 <div id="names"></div>
 <p>Dá para colar a lista inteira, um nome por linha, no primeiro campo.</p>
-<div class="row"><button class="go" id="start">Sortear a 1ª rodada</button><button id="closeNames" hidden>Voltar às quadras</button></div>
+<div class="row"><button class="go" id="start">Sortear a 1ª rodada</button><button id="closeNames" hidden>Voltar às quadras</button><button id="rec">Recuperar torneio copiado</button></div>
+<div id="recBox" hidden><p><label for="recT">Cole aqui o texto do botão "Copiar classificação e jogos". O torneio volta de onde estava.</label></p><textarea id="recT" rows="7"></textarea><div class="row"><button class="go" id="recGo">Recuperar</button><button id="recNo">Cancelar</button></div></div>
 <p class="msg" id="nmsg" role="status"></p>
 </section>
 <section id="play" hidden>
@@ -66,7 +68,7 @@ ul{padding-left:20px;margin:10px 0}li{margin:6px 0}
 </section>
 </div></header>
 <main class="band"><div class="in cols">
-<section><div class="row between"><h2 id="ct">Classificação</h2><button id="copyC">Copiar classificação</button></div>
+<section><div class="row between"><h2 id="ct">Classificação</h2><button id="copyC">Copiar classificação e jogos</button></div>
 <table><thead><tr><th>Pos.</th><th>Atleta</th><th>Vit.</th><th>Saldo</th><th>Games</th></tr></thead><tbody id="tb"></tbody></table></section>
 <section><h2>Como funciona</h2><ul>
 <li>Cada quadra tem 1 jogo por rodada.</li>
@@ -182,7 +184,7 @@ const title=i=>i===6?(S.fin?'Rodada final':'Rodada 7 de 7'):`Rodada ${i+1} de 7`
 const court=(i,c)=>c||!i?`Quadra ${c+1}`:i===6&&S.fin?'Quadra 1, final':'Quadra 1, dos campeões';
 function all(pop){
  const n=S.rounds.length;if(view>=n)view=n-1;if(view<0)view=0;
- const setup=!n||editing;$('setup').hidden=!setup;$('play').hidden=setup;$('closeNames').hidden=!n;$('start').hidden=!!n;$('edit').hidden=!n;$('reset').hidden=!n;
+ const setup=!n||editing;$('setup').hidden=!setup;$('play').hidden=setup;$('closeNames').hidden=!n;$('start').hidden=$('rec').hidden=!!n;if(n)$('recBox').hidden=true;$('rec').disabled=ro;$('edit').hidden=!n;$('reset').hidden=!n;
  S.names.forEach((x,i)=>{const e=$('n'+i);if(document.activeElement!==e)e.value=x;e.disabled=ro});$('start').disabled=ro;$('reset').disabled=$('edit').disabled=ro;
  $('fin').checked=S.fin;table();if(!n)return;
  $('tabs').innerHTML=Array.from({length:7},(_,i)=>`<button data-r="${i}" aria-label="Rodada ${i+1}" aria-pressed="${i===view}" ${i<n?'':'disabled'}>${i+1}</button>`).join('');
@@ -194,7 +196,7 @@ function all(pop){
 
 $('names').oninput=e=>{S.names[+e.target.id.slice(1)]=e.target.value.trim();$('nmsg').textContent='';table();save()};
 $('names').addEventListener('paste',e=>{const l=(e.clipboardData.getData('text')||'').split(/\r?\n/).map(x=>x.replace(/^\s*(\d+\s*[-.):º]*|[-*•])\s*/,'').trim()).filter(Boolean);if(l.length<2)return;e.preventDefault();const i0=+e.target.id.slice(1);l.slice(0,12-i0).forEach((x,i)=>S.names[i0+i]=x.slice(0,24));e.target.blur();save();all();$('nmsg').textContent=l.length>12-i0?`A lista tinha ${l.length} nomes. Usei os que couberam.`:''});
-const badNames=()=>{const f=S.names.filter(Boolean).length;if(f<12)return`Faltam ${12-f} ${12-f===1?'nome':'nomes'}.`;const l=S.names.map(x=>x.toLowerCase()),d=l.findIndex((x,i)=>l.indexOf(x)!==i);return d>=0?`O nome ${S.names[d]} aparece duas vezes. Diferencie com o sobrenome.`:''};
+const badNames=()=>{const f=S.names.filter(Boolean).length;if(f<12)return`Faltam ${12-f} ${12-f===1?'nome':'nomes'}.`;const z=S.names.find(x=>/[\/*]| x /i.test(x));if(z)return`Troque o nome ${z}: não use barra, asterisco nem um x solto.`;const l=S.names.map(x=>x.toLowerCase()),d=l.findIndex((x,i)=>l.indexOf(x)!==i);return d>=0?`O nome ${S.names[d]} aparece duas vezes. Diferencie com o sobrenome.`:''};
 function add(){const r=E.draw(S.rounds,S.fin);if(!r){$('msg').textContent='Não há combinação sem repetir dupla.';return}S.rounds.push(r);view=S.rounds.length-1;save();all(true)}
 $('start').onclick=()=>{const b=badNames();$('nmsg').textContent=b;if(!b)add()};
 $('closeNames').onclick=()=>{const b=badNames();$('nmsg').textContent=b;if(!b){editing=false;all()}};
@@ -209,7 +211,28 @@ $('edit').onclick=()=>{editing=true;all();scrollTo(0,0)};
 $('reset').onclick=()=>$('ask').hidden=false;$('no').onclick=()=>$('ask').hidden=true;
 $('yes').onclick=()=>{S.rounds=[];editing=false;view=0;$('ask').hidden=true;save();all();scrollTo(0,0)};
 async function copy(b,t){const o=b.dataset.o||(b.dataset.o=b.textContent);try{await navigator.clipboard.writeText(t);b.textContent='Copiado'}catch{b.textContent='Não consegui copiar'}setTimeout(()=>b.textContent=o,1800)}
-$('copyR').onclick=e=>{const r=S.rounds[view];copy(e.currentTarget,`*${title(view)}*\n\n`+r.q.map((m,c)=>`*${court(view,c)}*\n${m[0].map(nm).join(' / ')} ${E.ok(r.s[c])?r.s[c].join(' x '):'x'} ${m[1].map(nm).join(' / ')}`).join('\n\n'))};
-$('copyC').onclick=e=>copy(e.currentTarget,'*Classificação*\n\n'+table().map(x=>`${x.p}º ${nm(x.i)}: ${x.v} ${x.v===1?'vitória':'vitórias'}, saldo ${x.sg>0?'+':''}${x.sg}`).join('\n'));
+$('copyR').onclick=e=>{const r=S.rounds[view];copy(e.currentTarget,roundText(r,view))};
+const roundText=(r,i)=>`*${title(i)}*\n\n`+r.q.map((m,c)=>`*${court(i,c)}*\n${m[0].map(nm).join(' / ')} ${E.ok(r.s[c])?r.s[c].join(' x '):'x'} ${m[1].map(nm).join(' / ')}`).join('\n\n');
+$('copyC').onclick=e=>copy(e.currentTarget,'*Classificação*\n\n'+table().map(x=>`${x.p}º ${nm(x.i)}: ${x.v} ${x.v===1?'vitória':'vitórias'}, saldo ${x.sg>0?'+':''}${x.sg}`).join('\n')+(S.rounds.length?`\n\nFinal na 7ª rodada: ${S.fin?'sim':'não'}\n\n`+S.rounds.map(roundText).join('\n\n'):''));
+// refaz o torneio a partir do texto copiado; devolve {erro} se algo não fechar
+function parse(t){
+ const rounds=[],raw=[];let cur=null,fin=true;
+ for(let l of t.replace(/[*\u200e\u200f\u2060]/g,'').replace(/\u00a0/g,' ').split(/\r?\n/)){l=l.trim();let m;
+  if(/^Final na 7ª rodada: não$/i.test(l))fin=false;
+  if(m=l.match(/^(?:Rodada (\d) de 7|Rodada (final))$/i)){const i=m[2]?6:+m[1]-1;cur=raw[i]=[];continue}
+  if(cur&&(m=l.match(/^(.+) \/ (.+?) (?:(\d+) x (\d+)|x) (.+) \/ (.+)$/)))cur.push(m)}
+ if(!raw.length||!raw[0])return{erro:'Não achei os jogos da 1ª rodada nesse texto. Cole o texto inteiro.'};
+ const names=raw[0].flatMap(m=>[m[1],m[2],m[5],m[6]]);
+ if(names.length!==12||new Set(names).size!==12)return{erro:'A 1ª rodada está incompleta no texto.'};
+ for(let i=0;i<raw.length;i++){const g=raw[i];
+  if(!g||g.length!==3)return{erro:`A rodada ${i+1} está incompleta no texto.`};
+  const q=g.map(m=>[[m[1],m[2]],[m[5],m[6]]].map(d=>d.map(x=>names.indexOf(x))));
+  if(new Set(q.flat(2)).size!==12||q.flat(2).includes(-1))return{erro:`Há um nome diferente na rodada ${i+1}. Confira o texto.`};
+  rounds.push({q,s:g.map(m=>m[3]===undefined?null:[+m[3],+m[4]]),x:null})}
+ if(E.used(rounds).size!==rounds.length*6)return{erro:'O texto tem dupla repetida. Confira se foi alterado.'};
+ return{names,rounds,fin}}
+$('rec').onclick=()=>{$('recBox').hidden=false;$('recT').focus()};
+$('recNo').onclick=()=>{$('recBox').hidden=true;$('nmsg').textContent=''};
+$('recGo').onclick=()=>{const d=parse($('recT').value);if(d.erro){$('nmsg').textContent=d.erro;return}S.names=d.names;S.rounds=d.rounds;S.fin=d.fin;view=S.rounds.length-1;$('recT').value='';$('nmsg').textContent='';$('recBox').hidden=true;save();all();scrollTo(0,0)};
 view=S.rounds.length-1;all();
 }</script></body></html>
