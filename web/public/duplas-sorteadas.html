@@ -71,7 +71,7 @@ ul{padding-left:20px;margin:10px 0}li{margin:6px 0}
 <section><div class="row between"><h2 id="ct">Classificação</h2><button id="copyC">Copiar classificação e jogos</button></div>
 <table><thead><tr><th>Pos.</th><th>Atleta</th><th>Vit.</th><th>Saldo</th><th>Games</th></tr></thead><tbody id="tb"></tbody></table></section>
 <section><h2>Como funciona</h2><ul>
-<li>Cada quadra tem 1 jogo por rodada.</li>
+<li>Cada quadra tem 1 jogo de 5 games por rodada: 5x0, 4x1 ou 3x2. Digite um lado e o outro se completa.</li>
 <li>Na rodada seguinte, sobe para a Quadra 1 um vencedor de cada quadra: o mais bem colocado da dupla. Empate se decide no sorteio.</li>
 <li>Um quarto atleta sorteado completa a Quadra 1. Os outros 8 são sorteados nas Quadras 2 e 3.</li>
 <li>A dupla nunca se repete. Adversários podem se repetir.</li>
@@ -109,7 +109,7 @@ const winners=(last,rk)=>last.q.map((m,c)=>[...m[last.s[c][0]>last.s[c][1]?0:1]]
 const first=(rs,fin)=>{const rk=rank(rs);return fin&&rs.length===ROUNDS-1?rk.slice(0,4):winners(rs[rs.length-1],rk).map(p=>p[0])};
 // joga o resto do torneio ao acaso e diz se chegou ao fim sem travar
 function reaches(rs,fin){rs=[...rs];for(;;){const l=rs[rs.length-1];
-  rs[rs.length-1]={...l,s:l.s.map(()=>{const p=rnd(6);return rnd(2)?[6,p]:[p,6]})};
+  rs[rs.length-1]={...l,s:l.s.map(()=>{const p=rnd(6);return[p,5-p]})};
   if(rs.length>=ROUNDS)return true;
   const r=fill(first(rs,fin),used(rs));if(!r)return false;rs.push(r)}}
 function best(w,rs,fin){const u=used(rs);let b=null,bs=-1;
@@ -190,7 +190,7 @@ function all(pop){
  $('tabs').innerHTML=Array.from({length:7},(_,i)=>`<button data-r="${i}" aria-label="Rodada ${i+1}" aria-pressed="${i===view}" ${i<n?'':'disabled'}>${i+1}</button>`).join('');
  $('rt').textContent=title(view);const r=S.rounds[view];
  $('courts').className=pop?'pop':'';
- $('courts').innerHTML=r.q.map((m,c)=>{const t=k=>`<div class="team" id="t${c}${k}"><div>${m[k].map(p=>`<b>${esc(nm(p))}</b>`).join('')}</div><input id="s${c}${k}" data-c="${c}" data-k="${k}" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Games de ${esc(m[k].map(nm).join(' e '))}" value="${r.s[c]&&r.s[c][k]!=null?r.s[c][k]:''}" ${ro?'disabled':''}></div>`;
+ $('courts').innerHTML=r.q.map((m,c)=>{const t=k=>`<div class="team" id="t${c}${k}"><div>${m[k].map(p=>`<b>${esc(nm(p))}</b>`).join('')}</div><input id="s${c}${k}" data-c="${c}" data-k="${k}" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="Games de ${esc(m[k].map(nm).join(' e '))}" value="${r.s[c]&&r.s[c][k]!=null?r.s[c][k]:''}" ${ro?'disabled':''}></div>`;
   return`<article class="court"><h3>${court(view,c)}<small>${c?'':r.n?esc(r.n):r.x!=null?'Sorteio: '+esc(nm(r.x)):''}</small></h3><div class="field"><div class="lines">${t(0)}<div class="net"></div>${t(1)}</div></div></article>`}).join('');
  state()}
 
@@ -204,7 +204,7 @@ $('next').onclick=()=>{if(S.rounds.every(done)&&S.rounds.length<7)add()};
 $('redo').onclick=()=>{S.rounds.pop();add()};
 $('undo').onclick=()=>{S.rounds.pop();view=S.rounds.length-1;save();all()};
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){view=+b.dataset.r;all();$('tabs').children[view].focus()}};
-$('courts').oninput=e=>{const{c,k}=e.target.dataset,v=e.target.value.replace(/\D/g,'');e.target.value=v;const r=S.rounds[view],s=r.s[c]?[...r.s[c]]:[null,null];s[k]=v===''?null:+v;r.s[c]=s;save();state();table()};
+$('courts').oninput=e=>{const c=+e.target.dataset.c,k=+e.target.dataset.k,v=e.target.value.replace(/[^0-5]/g,''),o=v===''?null:5-v,s=[null,null];e.target.value=v;$(`s${c}${1-k}`).value=o===null?'':o;if(o!==null){s[k]=+v;s[1-k]=o}S.rounds[view].s[c]=s;save();state();table()};
 $('courts').addEventListener('focusin',e=>{if(e.target.select)e.target.select()});
 $('fin').onchange=e=>{S.fin=e.target.checked;save();all()};
 $('edit').onclick=()=>{editing=true;all();scrollTo(0,0)};
