@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Duplas sorteadas</title>
+<meta name="claude:search" content="Torneio de duplas sorteadas para 12 atletas, 3 quadras e 7 rodadas. A pessoa cadastra os nomes, lança os placares, sorteia a próxima rodada sem repetir dupla e acompanha a classificação individual. Visual de quadras de areia vistas de cima sobre fundo turquesa. Também: super 12, rei da quadra, beach tennis.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#0b7f8c,#07343d);--deep:light-dark(#075763,#04242b);--bg:light-dark(#ffffff,#0a1c21);--ink:light-dark(#0c2b31,#eaf6f7);--mut:light-dark(#4a656a,#a3bfc4);--line:light-dark(#d3e2e4,#23434a);--sand:light-dark(#f3d08b,#c99c50);--sand2:light-dark(#e9bf70,#b98b40);--hot:#d9341f;--top:light-dark(#fdebe7,#3a1d1a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,44px) max(16px,4vw)}.in{max-width:1240px;margin:auto}
+.sea{background:var(--sea);color:#fff}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:800;margin:0}
+h2{font-size:26px;line-height:1.15;margin:0;font-weight:700}
+p{margin:6px 0;max-width:68ch}[hidden]{display:none!important}
+button{font:700 16px Rubik,system-ui,sans-serif;min-height:44px;padding:10px 18px;border:2px solid currentColor;border-radius:10px;background:none;color:inherit;cursor:pointer}
+button.go{background:var(--hot);border-color:var(--hot);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px #0c2b31}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.between{justify-content:space-between}
+#tabs{margin:20px 0;gap:6px}#tabs button{flex:1 1 40px;padding:8px 0;max-width:90px}
+#tabs [aria-pressed=true]{background:#fff;color:#075763;border-color:#fff}
+#courts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:18px;margin:16px 0}
+.court h3{margin:0 0 8px;font-size:18px}.court small{font-size:14px;font-weight:400;display:block;min-height:21px}
+.field{background:var(--sand);color:#2c1d02;padding:12px;border-radius:6px;box-shadow:inset 0 -60px 0 -30px var(--sand2)}
+.lines{border:3px solid #1553b8}
+.team{display:grid;grid-template-columns:minmax(0,1fr) 72px;align-items:center;gap:8px;padding:14px 12px;min-height:104px}
+.team b{display:block;font-size:19px;line-height:1.35;overflow-wrap:anywhere;font-weight:500}
+.team.win b{font-weight:800}
+.net{height:6px;background:repeating-linear-gradient(90deg,#1c1c1c 0 6px,#fff 6px 9px);margin:0 -10px}
+input{font:16px Rubik,system-ui,sans-serif;color:inherit}
+.team input{width:72px;height:60px;text-align:center;font-size:30px;font-weight:800;background:#fff;color:#2c1d02;border:2px solid #2c1d02;border-radius:8px}
+.team.win input{background:var(--hot);color:#fff;border-color:var(--hot)}
+#names{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px 16px;margin:16px 0}
+#names label{display:grid;grid-template-columns:28px 1fr;align-items:center;font-weight:700}
+#names input{height:46px;padding:0 12px;border:0;border-radius:8px;background:#fff;color:#0c2b31}
+.msg{min-height:24px;font-weight:500}
+table{width:100%;border-collapse:collapse;margin-top:14px}
+th{text-align:right;font-size:14px;color:var(--mut);font-weight:500}td{text-align:right;font-size:18px;font-variant-numeric:tabular-nums}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line)}th:nth-child(2),td:nth-child(2){text-align:left;overflow-wrap:anywhere}
+td:nth-child(3){font-weight:800}tr.up td{background:var(--top)}
+.cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(24px,4vw,64px)}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}
+ul{padding-left:20px;margin:10px 0}li{margin:6px 0}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:22px;height:22px;flex:none}
+.foot{background:var(--deep);color:#fff}
+@media(prefers-reduced-motion:no-preference){.pop .court{animation:p .45s backwards}.pop .court:nth-child(2){animation-delay:.15s}.pop .court:nth-child(3){animation-delay:.3s}@keyframes p{from{opacity:0;transform:translateY(24px)}}}
+</style></head><body>
+<header class="band sea"><div class="in">
+<h1>Duplas sorteadas</h1>
+<p id="sub">12 atletas, 3 quadras, 7 rodadas. Nenhuma dupla se repete.</p>
+<section id="setup">
+<div id="names"></div>
+<p>Dá para colar a lista inteira, um nome por linha, no primeiro campo.</p>
+<div class="row"><button class="go" id="start">Sortear a 1ª rodada</button><button id="closeNames" hidden>Voltar às quadras</button></div>
+<p class="msg" id="nmsg" role="status"></p>
+</section>
+<section id="play" hidden>
+<div class="row" id="tabs"></div>
+<div class="row between"><h2 id="rt"></h2><button id="copyR">Copiar rodada</button></div>
+<div id="courts"></div>
+<div class="row"><button class="go" id="next"></button><button id="redo">Sortear de novo</button><button id="undo">Desfazer sorteio</button></div>
+<p class="msg" id="msg" role="status"></p>
+</section>
+</div></header>
+<main class="band"><div class="in cols">
+<section><div class="row between"><h2 id="ct">Classificação</h2><button id="copyC">Copiar classificação</button></div>
+<table><thead><tr><th>Pos.</th><th>Atleta</th><th>Vit.</th><th>Saldo</th><th>Games</th></tr></thead><tbody id="tb"></tbody></table></section>
+<section><h2>Como funciona</h2><ul>
+<li>Cada quadra tem 1 jogo por rodada.</li>
+<li>Na rodada seguinte, sobe para a Quadra 1 um vencedor de cada quadra: o mais bem colocado da dupla. Empate se decide no sorteio.</li>
+<li>Um quarto atleta sorteado completa a Quadra 1. Os outros 8 são sorteados nas Quadras 2 e 3.</li>
+<li>A dupla nunca se repete. Adversários podem se repetir.</li>
+<li>A classificação segue vitórias, saldo de games e games ganhos.</li></ul>
+<label class="chk"><input type="checkbox" id="fin"> <span>Na 7ª rodada, os 4 primeiros jogam a final na Quadra 1. Se a dupla for se repetir, entra o próximo da classificação.</span></label></section>
+</div></main>
+<footer class="band foot"><div class="in"><div class="row"><button id="edit">Editar nomes</button><button id="reset">Começar outro torneio</button></div>
+<div id="ask" hidden><p>Isso apaga os placares e os sorteios. Os nomes ficam. Não dá para desfazer.</p><div class="row"><button class="go" id="yes">Apagar e recomeçar</button><button id="no">Cancelar</button></div></div>
+<p id="sync" role="status">Abrindo os dados salvos…</p></div></footer>
+<script id="engine">
+// Regras e sorteio, sem tela. Rodada = {q:[[[a,b],[c,d]] x3], s:[[x,y] x3], x:sorteado, n:aviso}
+const Eng=(()=>{
+const ROUNDS=7,ALL=[...Array(12).keys()],rnd=n=>Math.floor(Math.random()*n);
+const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const key=(a,b)=>a<b?a*12+b:b*12+a;
+const ms=([a,b,c,d])=>[[[a,b],[c,d]],[[a,c],[b,d]],[[a,d],[b,c]]];
+const fresh=(g,u)=>ms(g).filter(m=>m.every(d=>!u.has(key(...d))));
+const used=rs=>new Set(rs.flatMap(r=>r.q.flat().map(d=>key(...d))));
+const ok=s=>!!s&&Number.isInteger(s[0])&&Number.isInteger(s[1])&&s[0]!==s[1];
+const stats=rs=>{const t=ALL.map(i=>({i,v:0,sg:0,g:0,j:0}));
+ for(const r of rs)r.q.forEach((m,c)=>{const s=r.s[c];if(!ok(s))return;m.forEach((d,k)=>d.forEach(p=>{t[p].j++;t[p].g+=s[k];t[p].sg+=s[k]-s[1-k];if(s[k]>s[1-k])t[p].v++}))});return t};
+const cmp=(a,b)=>b.v-a.v||b.sg-a.sg||b.g-a.g;
+const rank=rs=>sh(stats(rs)).sort(cmp).map(x=>x.i);
+const SPL=[];for(let i=1;i<8;i++)for(let j=i+1;j<8;j++)for(let l=j+1;l<8;l++)SPL.push([0,i,j,l]);
+// completa a rodada a partir de quem já está na Quadra 1
+function fill(w,u){const rest=ALL.filter(x=>!w.includes(x));
+ for(const x of w.length===4?[null]:sh(rest)){
+  const f=fresh(x===null?w:[...w,x],u);if(!f.length)continue;
+  const o=rest.filter(y=>y!==x);
+  for(const sp of sh(SPL)){const f2=fresh(sp.map(i=>o[i]),u);if(!f2.length)continue;
+   const f3=fresh(o.filter((_,i)=>!sp.includes(i)),u);if(!f3.length)continue;
+   return{q:[f,...sh([f2,f3])].map(z=>sh(z[rnd(z.length)]).map(sh)),s:[null,null,null],x}}}
+ return null}
+const winners=(last,rk)=>last.q.map((m,c)=>[...m[last.s[c][0]>last.s[c][1]?0:1]].sort((a,b)=>rk.indexOf(a)-rk.indexOf(b)));
+const first=(rs,fin)=>{const rk=rank(rs);return fin&&rs.length===ROUNDS-1?rk.slice(0,4):winners(rs[rs.length-1],rk).map(p=>p[0])};
+// joga o resto do torneio ao acaso e diz se chegou ao fim sem travar
+function reaches(rs,fin){rs=[...rs];for(;;){const l=rs[rs.length-1];
+  rs[rs.length-1]={...l,s:l.s.map(()=>{const p=rnd(6);return rnd(2)?[6,p]:[p,6]})};
+  if(rs.length>=ROUNDS)return true;
+  const r=fill(first(rs,fin),used(rs));if(!r)return false;rs.push(r)}}
+function best(w,rs,fin){const u=used(rs);let b=null,bs=-1;
+ for(let c=0;c<24;c++){const r=fill(w,u);if(!r)return null;
+  if(rs.length+1>=ROUNDS)return r;
+  let n=0;for(let i=0;i<30;i++)n+=reaches([...rs,r],fin);
+  if(n>bs){b=r;bs=n}if(n===30)break}
+ return b}
+function draw(rs,fin){
+ if(!rs.length){const p=sh(ALL);return{q:[0,4,8].map(i=>[[p[i],p[i+1]],[p[i+2],p[i+3]]]),s:[null,null,null],x:null}}
+ const rk=rank(rs),pos=p=>rk.indexOf(p),isF=fin&&rs.length===ROUNDS-1;
+ let r=best(isF?rk.slice(0,4):winners(rs[rs.length-1],rk).map(p=>p[0]),rs,fin);if(r)return r;
+ const alt=[];
+ if(!isF){const w=winners(rs[rs.length-1],rk);for(let m=1;m<8;m++)alt.push(w.map((p,c)=>p[m>>c&1]));alt.sort((a,b)=>[...a].reduce((s,p)=>s+pos(p),0)-[...b].reduce((s,p)=>s+pos(p),0));
+  for(const w2 of alt){r=best(w2,rs,fin);if(r)return{...r,n:'Para não repetir dupla, subiu o parceiro de um dos vencedores.'}}}
+ const sets=[];for(let a=0;a<12;a++)for(let b=a+1;b<12;b++)for(let c=b+1;c<12;c++)for(let d=c+1;d<12;d++)sets.push([a,b,c,d]);
+ sets.sort((a,b)=>a.reduce((s,x)=>s+x)-b.reduce((s,x)=>s+x));
+ for(const z of sets){r=fill(z.map(i=>rk[i]),used(rs));if(r)return{...r,n:'Para não repetir dupla, entrou o próximo da classificação.'}}
+ return null}
+return{ROUNDS,draw,stats,cmp,ok,used,key,rank}})();
+</script>
+<script>{
+const $=i=>document.getElementById(i),E=Eng,LS='duplas-sorteadas-v1';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const blank=()=>({rev:0,names:Array(12).fill(''),rounds:[],fin:true});
+let S=blank(),view=0,editing=false,ref=null,ready=false,busy=false,dirty=false,remote=null,ro=false;
+try{const l=JSON.parse(localStorage.getItem(LS));if(l&&l.names)S=l}catch{}
+const nm=i=>S.names[i]||'Atleta '+(i+1);
+const done=r=>r.s.every(E.ok);
+const sync=t=>$('sync').textContent=t;
+$('names').innerHTML=S.names.map((_,i)=>`<label for="n${i}">${i+1}<input id="n${i}" autocomplete="off" maxlength="24" placeholder="Nome"></label>`).join('');
+
+function save(){S.rev++;try{localStorage.setItem(LS,JSON.stringify(S))}catch{}dirty=true;push()}
+async function push(){
+ if(!ref||!ready||busy||!dirty||ro)return;busy=true;dirty=false;sync('Salvando…');
+ try{await ref.set({rev:S.rev,json:JSON.stringify(S)});sync('Tudo salvo.')}
+ catch(e){
+  if(/perm|denied|forbid|unauth/i.test((e&&e.code)+' '+(e&&e.message))){ro=true;if(remote)S=remote;all();sync('Você está só acompanhando. Quem criou a página lança os placares.')}
+  else{dirty=true;sync('Sem conexão. Está guardado neste aparelho e tento de novo em instantes.');setTimeout(push,5000)}}
+ busy=false;if(dirty&&!$('sync').textContent.startsWith('Sem'))push()}
+(async()=>{
+ let db=null;const slow=setTimeout(()=>{if(!ready)sync('Guardando só neste aparelho por enquanto.')},10000);
+ try{db=await (window.claude&&claude.use?claude.use('db'):null)}catch{}
+ if(!db){clearTimeout(slow);sync('Os dados ficam só neste aparelho. Use o mesmo celular e navegador até o fim do torneio.');return}
+ ref=db.doc('torneio/atual');
+ ref.onSnapshot(sn=>{
+  if(sn.exists){try{const d=JSON.parse(sn.data().json);remote=d;if(d.rev>S.rev||ro){const follow=view>=S.rounds.length-1;S=d;if(follow)view=S.rounds.length-1;all()}}catch{}}
+  if(sn.metadata&&sn.metadata.fromCache)return;
+  clearTimeout(slow);
+  if(!ready){ready=true;if(S.rev>(remote?remote.rev:0))dirty=true;sync('Tudo salvo.');push()}
+ },()=>{clearTimeout(slow);sync('Não consegui abrir os dados salvos. Guardando neste aparelho.')});
+})();
+
+function table(){
+ const t=E.stats(S.rounds).sort((a,b)=>E.cmp(a,b)||nm(a.i).localeCompare(nm(b.i))),any=t.some(x=>x.j);
+ let p=0;const rows=t.map((x,k)=>{if(!k||E.cmp(t[k-1],x))p=k+1;return{...x,p}});
+ $('tb').innerHTML=rows.map(x=>`<tr class="${any&&x.p<=4?'up':''}"><td>${any?x.p+'º':'–'}</td><td>${esc(nm(x.i))}</td><td>${x.v}</td><td>${x.sg>0?'+':''}${x.sg}</td><td>${x.g}</td></tr>`).join('');
+ const end=S.rounds.length===E.ROUNDS&&S.rounds.every(done),ch=rows.filter(x=>x.p===1).map(x=>nm(x.i));
+ $('ct').textContent=end?'1º lugar: '+ch.join(' e '):'Classificação';
+ return rows}
+function state(){
+ const r=S.rounds[view];if(!r)return;const last=view===S.rounds.length-1,n=S.rounds.length,full=S.rounds.every(done);
+ $('next').hidden=!last||n>=E.ROUNDS;$('next').textContent=n===6&&S.fin?'Montar a final':`Sortear a ${n+1}ª rodada`;$('next').disabled=!full||ro;
+ const empty=r.s.every(s=>!s||(s[0]==null&&s[1]==null));$('redo').hidden=$('undo').hidden=!last||!empty||ro;
+ $('undo').textContent=n===1?'Voltar aos nomes':'Desfazer sorteio';
+ r.q.forEach((m,c)=>m.forEach((_,k)=>{const e=$(`t${c}${k}`);if(e)e.classList.toggle('win',E.ok(r.s[c])&&r.s[c][k]>r.s[c][1-k])}));
+ const tie=r.s.some(s=>s&&s[0]!=null&&s[0]===s[1]);
+ $('msg').textContent=tie?'Jogo empatado: corrija o placar para ter um vencedor.':last&&n>=E.ROUNDS&&full?'Torneio encerrado.':!last?'Rodada já encerrada. Corrigir um placar muda a classificação, mas não refaz os sorteios seguintes.':full?'':'Lance os 3 placares para liberar o próximo sorteio.';
+ if(last&&!full&&n<E.ROUNDS+1){const bad=S.rounds.findIndex((x,i)=>i<n-1&&!done(x));if(bad>=0)$('msg').textContent=`Falta placar na rodada ${bad+1}.`}
+ $('fin').disabled=n>=E.ROUNDS||ro}
+const title=i=>i===6?(S.fin?'Rodada final':'Rodada 7 de 7'):`Rodada ${i+1} de 7`;
+const court=(i,c)=>c||!i?`Quadra ${c+1}`:i===6&&S.fin?'Quadra 1, final':'Quadra 1, dos campeões';
+function all(pop){
+ const n=S.rounds.length;if(view>=n)view=n-1;if(view<0)view=0;
+ const setup=!n||editing;$('setup').hidden=!setup;$('play').hidden=setup;$('closeNames').hidden=!n;$('start').hidden=!!n;$('edit').hidden=!n;$('reset').hidden=!n;
+ S.names.forEach((x,i)=>{const e=$('n'+i);if(document.activeElement!==e)e.value=x;e.disabled=ro});$('start').disabled=ro;$('reset').disabled=$('edit').disabled=ro;
+ $('fin').checked=S.fin;table();if(!n)return;
+ $('tabs').innerHTML=Array.from({length:7},(_,i)=>`<button data-r="${i}" aria-label="Rodada ${i+1}" aria-pressed="${i===view}" ${i<n?'':'disabled'}>${i+1}</button>`).join('');
+ $('rt').textContent=title(view);const r=S.rounds[view];
+ $('courts').className=pop?'pop':'';
+ $('courts').innerHTML=r.q.map((m,c)=>{const t=k=>`<div class="team" id="t${c}${k}"><div>${m[k].map(p=>`<b>${esc(nm(p))}</b>`).join('')}</div><input id="s${c}${k}" data-c="${c}" data-k="${k}" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Games de ${esc(m[k].map(nm).join(' e '))}" value="${r.s[c]&&r.s[c][k]!=null?r.s[c][k]:''}" ${ro?'disabled':''}></div>`;
+  return`<article class="court"><h3>${court(view,c)}<small>${c?'':r.n?esc(r.n):r.x!=null?'Sorteio: '+esc(nm(r.x)):''}</small></h3><div class="field"><div class="lines">${t(0)}<div class="net"></div>${t(1)}</div></div></article>`}).join('');
+ state()}
+
+$('names').oninput=e=>{S.names[+e.target.id.slice(1)]=e.target.value.trim();$('nmsg').textContent='';table();save()};
+$('names').addEventListener('paste',e=>{const l=(e.clipboardData.getData('text')||'').split(/\r?\n/).map(x=>x.replace(/^\s*(\d+\s*[-.):º]*|[-*•])\s*/,'').trim()).filter(Boolean);if(l.length<2)return;e.preventDefault();const i0=+e.target.id.slice(1);l.slice(0,12-i0).forEach((x,i)=>S.names[i0+i]=x.slice(0,24));e.target.blur();save();all();$('nmsg').textContent=l.length>12-i0?`A lista tinha ${l.length} nomes. Usei os que couberam.`:''});
+const badNames=()=>{const f=S.names.filter(Boolean).length;if(f<12)return`Faltam ${12-f} ${12-f===1?'nome':'nomes'}.`;const l=S.names.map(x=>x.toLowerCase()),d=l.findIndex((x,i)=>l.indexOf(x)!==i);return d>=0?`O nome ${S.names[d]} aparece duas vezes. Diferencie com o sobrenome.`:''};
+function add(){const r=E.draw(S.rounds,S.fin);if(!r){$('msg').textContent='Não há combinação sem repetir dupla.';return}S.rounds.push(r);view=S.rounds.length-1;save();all(true)}
+$('start').onclick=()=>{const b=badNames();$('nmsg').textContent=b;if(!b)add()};
+$('closeNames').onclick=()=>{const b=badNames();$('nmsg').textContent=b;if(!b){editing=false;all()}};
+$('next').onclick=()=>{if(S.rounds.every(done)&&S.rounds.length<7)add()};
+$('redo').onclick=()=>{S.rounds.pop();add()};
+$('undo').onclick=()=>{S.rounds.pop();view=S.rounds.length-1;save();all()};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){view=+b.dataset.r;all();$('tabs').children[view].focus()}};
+$('courts').oninput=e=>{const{c,k}=e.target.dataset,v=e.target.value.replace(/\D/g,'');e.target.value=v;const r=S.rounds[view],s=r.s[c]?[...r.s[c]]:[null,null];s[k]=v===''?null:+v;r.s[c]=s;save();state();table()};
+$('courts').addEventListener('focusin',e=>{if(e.target.select)e.target.select()});
+$('fin').onchange=e=>{S.fin=e.target.checked;save();all()};
+$('edit').onclick=()=>{editing=true;all();scrollTo(0,0)};
+$('reset').onclick=()=>$('ask').hidden=false;$('no').onclick=()=>$('ask').hidden=true;
+$('yes').onclick=()=>{S.rounds=[];editing=false;view=0;$('ask').hidden=true;save();all();scrollTo(0,0)};
+async function copy(b,t){const o=b.dataset.o||(b.dataset.o=b.textContent);try{await navigator.clipboard.writeText(t);b.textContent='Copiado'}catch{b.textContent='Não consegui copiar'}setTimeout(()=>b.textContent=o,1800)}
+$('copyR').onclick=e=>{const r=S.rounds[view];copy(e.currentTarget,`*${title(view)}*\n\n`+r.q.map((m,c)=>`*${court(view,c)}*\n${m[0].map(nm).join(' / ')} ${E.ok(r.s[c])?r.s[c].join(' x '):'x'} ${m[1].map(nm).join(' / ')}`).join('\n\n'))};
+$('copyC').onclick=e=>copy(e.currentTarget,'*Classificação*\n\n'+table().map(x=>`${x.p}º ${nm(x.i)}: ${x.v} ${x.v===1?'vitória':'vitórias'}, saldo ${x.sg>0?'+':''}${x.sg}`).join('\n'));
+view=S.rounds.length-1;all();
+}</script></body></html>

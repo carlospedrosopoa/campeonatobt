@@ -18,6 +18,10 @@ const nextConfig: NextConfig = {
     "/api/v1/torneios/*/card-liga": FONTES_CARD,
     "/api/public/ligas/*/capa": FONTES_CARD,
   },
+  // página avulsa, sem banco: public/duplas-sorteadas.html
+  async rewrites() {
+    return [{ source: "/duplas-sorteadas", destination: "/duplas-sorteadas.html" }];
+  },
   images: {
     remotePatterns: [
       {
