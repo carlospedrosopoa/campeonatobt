@@ -110,7 +110,7 @@ export type EncerradoOperacao = {
 };
 
 export type EstadoOperacao = {
-  torneio: { id: string; nome: string; quadrasAtivas: number; toleranciaAtrasoMin: number; aquecimentoMin: number; chamadaAutomatica: boolean; whatsappChamada: boolean };
+  torneio: { id: string; nome: string; quadrasAtivas: number; toleranciaAtrasoMin: number; aquecimentoMin: number; chamadaAutomatica: boolean; whatsappChamada: boolean; playpites: boolean };
   categoria: { id: string; nome: string } | null;
   categorias: { id: string; nome: string; pendentes: number; encerrados: number; total: number }[];
   quadras: QuadraOperacao[];
@@ -160,6 +160,7 @@ export class OperacaoService {
         nome: torneios.nome,
         chamadaAutomatica: torneios.chamadaAutomatica,
         whatsappChamada: torneios.whatsappChamada,
+        playpites: torneios.playpites,
         organizadorId: torneios.organizadorId,
         quadrasAtivas: torneios.quadrasAtivas,
         toleranciaAtrasoMin: torneios.toleranciaAtrasoMin,
@@ -508,6 +509,7 @@ export class OperacaoService {
         aquecimentoMin: torneio.aquecimentoMin,
         chamadaAutomatica: torneio.chamadaAutomatica,
         whatsappChamada: torneio.whatsappChamada,
+        playpites: torneio.playpites,
       },
       categoria: categoria ? { id: categoria.id, nome: categoria.nome } : null,
       categorias: categoriasResumo,
@@ -655,6 +657,16 @@ export async function salvarWhatsappChamada(params: { torneioId: string; whatsap
     .set({ whatsappChamada: Boolean(params.whatsappChamada), atualizadoEm: new Date() })
     .where(eq(torneios.id, params.torneioId))
     .returning({ whatsappChamada: torneios.whatsappChamada });
+  return t;
+}
+
+/** Liga ou desliga o Playpites (palpites pelo app) neste torneio. Desligar esconde a tela; os palpites ficam guardados. */
+export async function salvarPlaypites(params: { torneioId: string; playpites: boolean }) {
+  const [t] = await db
+    .update(torneios)
+    .set({ playpites: Boolean(params.playpites), atualizadoEm: new Date() })
+    .where(eq(torneios.id, params.torneioId))
+    .returning({ playpites: torneios.playpites });
   return t;
 }
 

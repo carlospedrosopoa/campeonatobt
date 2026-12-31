@@ -253,6 +253,8 @@ export const torneios = pgTable('torneios', {
   chamadaAutomatica: boolean('chamada_automatica').default(false).notNull(),
   // avisa os atletas tambem pelo WhatsApp quando o jogo e chamado (o aviso no app sempre vai)
   whatsappChamada: boolean('whatsapp_chamada').default(true).notNull(),
+  // Playpites: palpites gratuitos nos jogos pelo app; so funciona com a operacao ao vivo
+  playpites: boolean('playpites').default(false).notNull(),
   toleranciaAtrasoMin: integer('tolerancia_atraso_min').default(15).notNull(),
   checkinModo: text('checkin_modo').$type<"QR" | "BOTAO" | "AMBOS">().default('AMBOS').notNull(),
   layoutCards: text('layout_cards').$type<"NOVO" | "CLASSICO">().default('CLASSICO').notNull(),
@@ -793,3 +795,27 @@ export const ligaAcessos = pgTable('liga_acessos', {
 }, (t) => ({
   porLiga: index('liga_acessos_liga_criado_idx').on(t.ligaId, t.criadoEm),
 }));
+
+// Playpites (services/playpites.service.ts): um palpite por atleta por jogo; os pontos nao sao guardados, saem do resultado
+export const playpites = pgTable('playpites', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  torneioId: uuid('torneio_id').references(() => torneios.id, { onDelete: 'cascade' }).notNull(),
+  partidaId: uuid('partida_id').references(() => partidas.id, { onDelete: 'cascade' }).notNull(),
+  usuarioId: uuid('usuario_id').references(() => usuarios.id, { onDelete: 'cascade' }).notNull(),
+  equipeVencedoraId: uuid('equipe_vencedora_id').references(() => equipes.id, { onDelete: 'cascade' }).notNull(),
+  equipePerdedoraId: uuid('equipe_perdedora_id').references(() => equipes.id, { onDelete: 'cascade' }).notNull(),
+  // games no jogo de 1 set, sets nos demais; nulo = palpitou so o vencedor
+  placarVencedora: integer('placar_vencedora'),
+  placarPerdedora: integer('placar_perdedora'),
+  criadoEm: timestamp('criado_em').defaultNow().notNull(),
+  atualizadoEm: timestamp('atualizado_em').defaultNow().notNull(),
+}, (t) => ({
+  unq: unique('playpites_partida_usuario_unique').on(t.partidaId, t.usuarioId),
+  porTorneio: index('playpites_torneio_idx').on(t.torneioId),
+}));
+
+// atletas que pediram para os seus jogos nao receberem palpites
+export const playpitesFora = pgTable('playpites_fora', {
+  usuarioId: uuid('usuario_id').references(() => usuarios.id, { onDelete: 'cascade' }).primaryKey(),
+  criadoEm: timestamp('criado_em').defaultNow().notNull(),
+});

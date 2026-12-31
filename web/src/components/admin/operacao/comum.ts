@@ -72,6 +72,7 @@ export const acoesOperacao = {
     enviar(`/api/v1/torneios/${slug}/operacao/config`, "PATCH", { chamadaAutomatica }),
   salvarWhatsappChamada: (slug: string, whatsappChamada: boolean) =>
     enviar(`/api/v1/torneios/${slug}/operacao/config`, "PATCH", { whatsappChamada }),
+  salvarPlaypites: (slug: string, playpites: boolean) => enviar(`/api/v1/torneios/${slug}/operacao/config`, "PATCH", { playpites }),
   devolver: (slug: string, partidaId: string) => enviar(`/api/v1/torneios/${slug}/painel-quadras/partidas/${partidaId}`, "PATCH", { acao: "retirar" }),
   voltarAguardando: (slug: string, partidaId: string) =>
     enviar(`/api/v1/torneios/${slug}/painel-quadras/partidas/${partidaId}`, "PATCH", { acao: "voltar-aguardando" }),
