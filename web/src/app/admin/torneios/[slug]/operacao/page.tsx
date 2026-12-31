@@ -104,8 +104,8 @@ export default function OperacaoPage() {
 
       {(erro || falha) && <Alert>{falha || erro}</Alert>}
 
-      <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <label className="flex flex-1 flex-col gap-1 text-[13px] font-bold text-ink">
+      <Card className="flex flex-col gap-x-6 gap-y-3 p-4 sm:flex-row sm:flex-wrap sm:items-center">
+        <label className="flex flex-1 flex-col gap-1 text-[13px] font-bold text-ink sm:min-w-[260px]">
           Categoria em andamento
           <select
             value={categoriaId ?? ""}
@@ -182,6 +182,24 @@ export default function OperacaoPage() {
             />
             <span className="text-xs font-semibold text-muted">
               {estado?.torneio.whatsappChamada ?? true ? "avisa os atletas no app e no WhatsApp" : "avisa só no app (sem WhatsApp)"}
+            </span>
+          </span>
+        </label>
+        <label className="flex flex-col gap-1 text-[13px] font-bold text-ink">
+          Playpites
+          <span className="flex h-10 items-center gap-2">
+            <input
+              type="checkbox"
+              checked={estado?.torneio.playpites ?? false}
+              disabled={!estado || Boolean(ocupado)}
+              onChange={(e) => {
+                const ligar = e.target.checked;
+                executar("playpites", () => acoesOperacao.salvarPlaypites(slug, ligar));
+              }}
+              className="h-5 w-5"
+            />
+            <span className="text-xs font-semibold text-muted">
+              {estado?.torneio.playpites ? "palpites abertos no app até a chamada de cada jogo" : "sem palpites neste torneio"}
             </span>
           </span>
         </label>

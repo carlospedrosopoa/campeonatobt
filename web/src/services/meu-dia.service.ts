@@ -28,6 +28,7 @@ export async function meuDiaDeTorneio(params: { torneioId: string; usuarioId: st
       nome: torneios.nome,
       slug: torneios.slug,
       operacaoAoVivo: torneios.operacaoAoVivo,
+      playpites: torneios.playpites,
       toleranciaAtrasoMin: torneios.toleranciaAtrasoMin,
       quadrasAtivas: torneios.quadrasAtivas,
     })
@@ -236,7 +237,7 @@ export async function meuDiaDeTorneio(params: { torneioId: string; usuarioId: st
   const checkin = status?.torneios.find((t) => t.torneio.id === torneio.id) ?? null;
 
   return {
-    torneio: { id: torneio.id, nome: torneio.nome, slug: torneio.slug, operacaoAoVivo: torneio.operacaoAoVivo },
+    torneio: { id: torneio.id, nome: torneio.nome, slug: torneio.slug, operacaoAoVivo: torneio.operacaoAoVivo, playpites: torneio.playpites && torneio.operacaoAoVivo },
     agora: new Date().toISOString(),
     checkin: checkin
       ? { presente: checkin.presente, janela: checkin.janela, botaoPermitido: checkin.botaoPermitido, qrPermitido: checkin.qrPermitido, parceiros: checkin.parceiros }
